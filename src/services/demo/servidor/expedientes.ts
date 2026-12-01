@@ -140,6 +140,7 @@ export function pasar(
       expedienteId: e.id,
       tipo: 'PASE',
       fecha,
+      tramite: NOMBRE_TIPO_TRAMITE[e.tipoTramite],
       oficinaOrigen: NOMBRE_OFICINA[e.oficina],
       oficinaDestino: NOMBRE_OFICINA[destino],
       etapa: NOMBRE_ETAPA[etapa] ?? etapa,

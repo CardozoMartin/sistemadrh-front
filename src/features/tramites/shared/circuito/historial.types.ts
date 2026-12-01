@@ -20,6 +20,8 @@ export type EntradaHistorial =
   | {
       tipo: 'PASE'
       fecha: string
+      /** Nombre del trámite del expediente (Alta de concesión, Cambio de titularidad, Anulación…). */
+      tramite: string
       oficinaOrigen: string | null
       oficinaDestino: string
       etapa: string
