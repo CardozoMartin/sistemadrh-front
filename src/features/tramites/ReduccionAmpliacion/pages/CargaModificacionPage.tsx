@@ -18,6 +18,7 @@ import { PasosTramite } from '../../shared/components/PasosTramite'
 import { ResumenEnvio } from '../../shared/circuito/ResumenEnvio'
 import { tamanio } from '../../shared/circuito/resolucion'
 import { hectareas, nombres, numeroConcesion } from '../../shared/formato'
+import { CAMBIO_DE_TITULARES_HABILITADO } from '../alcance'
 import { estaEnCarga, NOMBRE_TIPO, type ModificacionBackend } from '../backend.types'
 import { SuperficieResumen } from '../components/SuperficieResumen'
 import { useCancelarModificacion, useEnviarModificacion, useGuardarTitulares, useModificacion, useQuitarTitulares, useSubirPlano, useTomarModificacion } from '../hooks'
@@ -31,7 +32,8 @@ const MIN_MOTIVO = 10
 /**
  * Catastro, carga (caso de uso, pasos 9-12): sube el plano de la nueva superficie (KML o GeoJSON) y
  * el sistema lo verifica (sentido del trámite, superposiciones con otras concesiones, reducción
- * dentro del polígono actual, límite) y recalcula usos y caudal. Optativo: nuevos titulares.
+ * dentro del polígono actual, límite) y recalcula usos y caudal. Optativo: nuevos titulares
+ * (oculto por ahora, ver `alcance.ts`).
  * También es la pantalla para corregir lo que observó Distrito o Jurídico y reenviarlo.
  * Todo es una PROPUESTA: la concesión no cambia hasta la verificación final.
  */
@@ -148,7 +150,7 @@ function Carga({ datos }: { datos: ModificacionBackend }) {
         ) : (
           <>
             <PlanoCard datos={datos} />
-            <TitularesCard datos={datos} />
+            {CAMBIO_DE_TITULARES_HABILITADO && <TitularesCard datos={datos} />}
 
             {(enviar.error || cancelar.error) && <Alert>{mensajeDeError(enviar.error ?? cancelar.error)}</Alert>}
             <Card className="flex flex-wrap items-center justify-between gap-3 px-6 py-4">

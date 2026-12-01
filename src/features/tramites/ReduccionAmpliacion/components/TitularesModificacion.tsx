@@ -1,4 +1,5 @@
 import { Icon } from '@/components/ui/Icon'
+import { CAMBIO_DE_TITULARES_HABILITADO } from '../alcance'
 import type { DomicilioBackend, PersonaBackend } from '../backend.types'
 import type { ModificacionBackend } from '../backend.types'
 
@@ -50,7 +51,7 @@ export function TitularesModificacion({ datos }: { datos: ModificacionBackend })
           </div>
         ))}
       </div>
-      {!m.cambiaTitular && !finalizado && <p className="text-xs text-slate-500 dark:text-slate-400">El trámite no cambia los titulares: la concesión conserva los suyos.</p>}
+      {CAMBIO_DE_TITULARES_HABILITADO && !m.cambiaTitular && !finalizado && <p className="text-xs text-slate-500 dark:text-slate-400">El trámite no cambia los titulares: la concesión conserva los suyos.</p>}
     </div>
   )
 }

@@ -4,6 +4,7 @@ import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import type { FeatureCollection, MultiPolygon } from 'geojson'
 import { ARGENMAP, FONDOS, SATELITE } from '@/components/map/fondos'
+import { ruedaConCtrl } from '@/components/map/ruedaConCtrl'
 import { Icon } from '@/components/ui/Icon'
 import { CENTRO_TUCUMAN } from '@/lib/geo'
 
@@ -46,6 +47,8 @@ interface Props {
    * ahí solo interesan la concesión actual y el plano, sin distraer con el resto.
    */
   conVecinos?: boolean
+  /** Cartel en el centro cuando este lado no tiene su polígono (ej.: «La concesión no tiene polígono vigente»). */
+  sinPoligono?: string
   className?: string
 }
 
@@ -103,12 +106,27 @@ const ESTILO_PROPUESTO: L.PathOptions = {
  * se mete en un vecino). Alternancia satélite (Esri) / Argenmap (IGN). Todo en WGS84.
  * Encuadra siempre la unión de actual y plano: así dos mapas lado a lado quedan a la misma escala.
  */
-export function ComparacionPlanoMap({ actual, propuesto, numeroConcesion, vista = 'ambos', titulo, grupo, satelite: sateliteControlado, onSatelite, conVecinos = true, className = 'h-96' }: Props) {
+export function ComparacionPlanoMap({
+  actual,
+  propuesto,
+  numeroConcesion,
+  vista = 'ambos',
+  titulo,
+  grupo,
+  satelite: sateliteControlado,
+  onSatelite,
+  conVecinos = true,
+  sinPoligono,
+  className = 'h-96',
+}: Props) {
   const contenedor = useRef<HTMLDivElement>(null)
   const mapa = useRef<L.Map | null>(null)
   const capaBase = useRef<L.Layer | null>(null)
   const vecinos = useRef<L.GeoJSON | null>(null)
   const capas = useRef<L.GeoJSON[]>([])
+  /** Lo que encuadra el mapa al cargar: adonde vuelve el botón «Centrar». */
+  const encuadre = useRef<L.LatLngBounds | null>(null)
+  const [avisoRueda, setAvisoRueda] = useState(false)
   const [sateliteLocal, setSateliteLocal] = useState(true)
   const satelite = sateliteControlado ?? sateliteLocal
   const cambiarFondo = () => (onSatelite ? onSatelite(!satelite) : setSateliteLocal((s) => !s))
@@ -124,9 +142,18 @@ export function ComparacionPlanoMap({ actual, propuesto, numeroConcesion, vista 
     const m = L.map(contenedor.current, {
       attributionControl: false,
       preferCanvas: true,
+      scrollWheelZoom: false,
     }).setView(CENTRO_TUCUMAN, 13)
     mapa.current = m
+    let ocultar: ReturnType<typeof setTimeout> | undefined
+    const sacarRueda = ruedaConCtrl(m, () => {
+      setAvisoRueda(true)
+      clearTimeout(ocultar)
+      ocultar = setTimeout(() => setAvisoRueda(false), 1500)
+    })
     return () => {
+      clearTimeout(ocultar)
+      sacarRueda()
       m.remove()
       mapa.current = null
       capaBase.current = null
@@ -219,13 +246,17 @@ export function ComparacionPlanoMap({ actual, propuesto, numeroConcesion, vista 
     // Encuadre: la unión de los dos polígonos (aunque este lado dibuje uno solo), para que ambos
     // lados de la comparación arranquen con la misma escala.
     const limites = [actual, propuesto].filter((g): g is MultiPolygon => !!g).reduce((b, g) => b.extend(L.geoJSON(g).getBounds()), L.latLngBounds([]))
-    if (!limites.isValid()) return
-    // Esperar al layout para que fitBounds use el tamaño real (y no ajustar un mapa ya removido).
+    if (!limites.isValid()) {
+      encuadre.current = null
+      return
+    }
     // Con vecinos, un margen amplio deja verlos alrededor; sin ellos, se encuadra ajustado.
+    encuadre.current = limites.pad(conVecinos ? 0.6 : 0.15)
+    // Esperar al layout para que fitBounds use el tamaño real (y no ajustar un mapa ya removido).
     const frame = requestAnimationFrame(() => {
-      if (mapa.current !== m) return
+      if (mapa.current !== m || !encuadre.current) return
       m.invalidateSize()
-      m.fitBounds(limites.pad(conVecinos ? 0.6 : 0.15), { animate: false })
+      m.fitBounds(encuadre.current, { animate: false })
     })
     return () => cancelAnimationFrame(frame)
   }, [actual, propuesto, vista, verActual, verPropuesto, verReferencia, conVecinos])
@@ -234,14 +265,40 @@ export function ComparacionPlanoMap({ actual, propuesto, numeroConcesion, vista 
     <figure className="flex flex-col gap-2">
       <div className={`relative isolate overflow-hidden rounded-lg border border-slate-200 dark:border-slate-700 ${className}`}>
         <div ref={contenedor} className="h-full w-full" />
-        <button
-          type="button"
-          onClick={cambiarFondo}
-          className="absolute top-3 right-3 z-1000 flex cursor-pointer items-center gap-1.5 rounded-lg bg-white/95 px-3 py-1.5 text-xs font-semibold text-slate-700 shadow hover:bg-white dark:bg-slate-800/95 dark:text-slate-200"
-        >
-          <Icon name={satelite ? 'map' : 'satellite_alt'} className="text-base!" />
-          {satelite ? 'Argenmap' : 'Satélite'}
-        </button>
+        {sinPoligono && !verActual && !verPropuesto && (
+          <div className="pointer-events-none absolute inset-0 z-1000 grid place-items-center p-4">
+            <span className="flex items-center gap-2 rounded-lg bg-white/95 px-4 py-2 text-sm font-semibold text-slate-700 shadow dark:bg-slate-800/95 dark:text-slate-200">
+              <Icon name="info" className="text-base! text-amber-500" />
+              {sinPoligono}
+            </span>
+          </div>
+        )}
+        {avisoRueda && (
+          <div className="pointer-events-none absolute inset-0 z-1000 grid place-items-center bg-slate-900/40 p-4">
+            <span className="rounded-lg bg-slate-900/85 px-4 py-2 text-sm font-semibold text-white shadow">Mantenga Ctrl y use la rueda para acercar o alejar el mapa</span>
+          </div>
+        )}
+        <div className="absolute top-3 right-3 z-1000 flex gap-2">
+          {(verActual || verPropuesto) && (
+            <button
+              type="button"
+              title="Volver a encuadrar la concesión"
+              onClick={() => encuadre.current && mapa.current?.fitBounds(encuadre.current)}
+              className="flex cursor-pointer items-center gap-1.5 rounded-lg bg-white/95 px-3 py-1.5 text-xs font-semibold text-slate-700 shadow hover:bg-white dark:bg-slate-800/95 dark:text-slate-200"
+            >
+              <Icon name="center_focus_strong" className="text-base!" />
+              Centrar
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={cambiarFondo}
+            className="flex cursor-pointer items-center gap-1.5 rounded-lg bg-white/95 px-3 py-1.5 text-xs font-semibold text-slate-700 shadow hover:bg-white dark:bg-slate-800/95 dark:text-slate-200"
+          >
+            <Icon name={satelite ? 'map' : 'satellite_alt'} className="text-base!" />
+            {satelite ? 'Argenmap' : 'Satélite'}
+          </button>
+        </div>
         <div className="absolute bottom-3 left-3 z-1000 flex flex-col gap-1 rounded-lg bg-white/95 px-3 py-2 text-xs text-slate-700 shadow dark:bg-slate-800/95 dark:text-slate-200">
           {verActual && (
             <span className="flex items-center gap-2">
@@ -269,7 +326,7 @@ export function ComparacionPlanoMap({ actual, propuesto, numeroConcesion, vista 
             </span>
           )}
           {conVecinos && drh.isError && <span className="text-slate-500">Sin la capa de concesiones de la DRH</span>}
-          {!verActual && !verPropuesto && <span>Todavía no hay polígonos para mostrar.</span>}
+          {!verActual && !verPropuesto && !sinPoligono && <span>Todavía no hay polígonos para mostrar.</span>}
         </div>
       </div>
       {titulo && <figcaption className="text-center text-sm font-semibold text-slate-800 dark:text-slate-100">{titulo}</figcaption>}
@@ -281,7 +338,8 @@ export function ComparacionPlanoMap({ actual, propuesto, numeroConcesion, vista 
  * Comparación lado a lado: a la izquierda la concesión como está, a la derecha cómo quedaría con el
  * plano. Los dos mapas se mueven juntos y comparten el fondo (satélite / Argenmap). Solo muestran
  * esas dos superficies: las otras concesiones de la DRH no se dibujan, para no perder el foco.
- * Si todavía no hay plano o la concesión no tiene polígono, muestra un solo mapa.
+ * Siempre son dos mapas: si la concesión no tiene polígono vigente (casi todas las migradas) o
+ * todavía no se cargó el plano, ese lado queda vacío con un cartel que lo dice.
  */
 export function ComparacionLadoALado({
   actual,
@@ -299,8 +357,6 @@ export function ComparacionLadoALado({
   const [grupo] = useState(nuevoGrupoSincronizado)
   const [satelite, setSatelite] = useState(true)
 
-  if (!actual || !propuesto) return <ComparacionPlanoMap actual={actual} propuesto={propuesto} numeroConcesion={numeroConcesion} />
-
   return (
     <div className="grid gap-3 lg:grid-cols-2">
       <ComparacionPlanoMap
@@ -313,6 +369,7 @@ export function ComparacionLadoALado({
         satelite={satelite}
         onSatelite={setSatelite}
         conVecinos={false}
+        sinPoligono="La concesión no tiene polígono vigente"
       />
       <ComparacionPlanoMap
         actual={actual}
@@ -324,6 +381,7 @@ export function ComparacionLadoALado({
         satelite={satelite}
         onSatelite={setSatelite}
         conVecinos={false}
+        sinPoligono="Todavía no se cargó el plano de la nueva superficie"
       />
     </div>
   )
