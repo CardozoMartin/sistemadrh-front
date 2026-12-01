@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { FormProvider, useForm } from 'react-hook-form'
+import { FormProvider, useForm, useFormState } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useNavigate, useParams } from 'react-router'
 import { ROUTES } from '@/config/routes'
@@ -21,6 +21,7 @@ import type { AltaBackend } from '../backend.types'
 import { ResumenBorrador } from '../components/ResumenBorrador'
 import { SECCIONES_CON_COMPONENTE } from '../components/secciones'
 import type { InfoSeccion } from '../components/secciones/config'
+import { seccionModificada } from '../components/secciones/cambios'
 import { useAccionAlta, useAlta } from '../hooks'
 import { crearPreCargaSchema, type PreCargaForm } from '../schemas'
 
@@ -137,14 +138,33 @@ function Correccion({ alta }: { alta: AltaBackend }) {
   const [pidiendoMotivo, setPidiendoMotivo] = useState(false)
   const [motivo, setMotivo] = useState('')
   const [avisos, setAvisos] = useState<string[]>([])
+  /** Adónde se quería ir con cambios sin registrar: otra sección o (null) el expediente. */
+  const [salida, setSalida] = useState<{ indice: number | null } | null>(null)
   const seccion = SECCIONES[actual]
   const propuesto = alta.ubicacion?.poligonoPropuesto
+  const { dirtyFields } = useFormState({ control: form.control })
+  const conCambios = seccionModificada(dirtyFields, seccion.campos)
 
-  function irA(indice: number) {
+  function mover(indice: number | null) {
+    if (indice === null) return navigate(ROUTES.tramites.altaConcesion.circuito(alta.id))
     setActual(indice)
     setAvisos([])
     corregir.reset()
     window.scrollTo({ top: 0 })
+  }
+
+  /** Salir de la sección: con cambios sin registrar, primero se pregunta (registrar pide un motivo). */
+  function salir(indice: number | null) {
+    if (conCambios) setSalida({ indice })
+    else mover(indice)
+  }
+  const irA = (indice: number) => indice !== actual && salir(indice)
+
+  function descartarYSalir() {
+    if (!salida) return
+    for (const campo of seccion.campos) form.resetField(campo)
+    setSalida(null)
+    mover(salida.indice)
   }
 
   /** Valida la sección y pide el motivo antes de guardar. */
@@ -229,7 +249,7 @@ function Correccion({ alta }: { alta: AltaBackend }) {
           )}
 
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-slate-50 px-6 py-4 md:px-8 dark:border-slate-700 dark:bg-slate-800/40">
-            <Button variant="ghost" size="sm" iconLeft="arrow_back" disabled={corregir.isPending} onClick={() => navigate(ROUTES.tramites.altaConcesion.circuito(alta.id))}>
+            <Button variant="ghost" size="sm" iconLeft="arrow_back" disabled={corregir.isPending} onClick={() => salir(null)}>
               Volver al expediente
             </Button>
             <Button size="sm" iconLeft="save" loading={corregir.isPending} disabled={corregir.isPending} onClick={() => void pedirMotivo()}>
@@ -261,6 +281,18 @@ function Correccion({ alta }: { alta: AltaBackend }) {
         </label>
         {motivo.trim().length > 0 && motivo.trim().length < 10 && <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Mínimo 10 caracteres.</p>}
       </ConfirmDialog>
+
+      {/* Cambios sin registrar al salir de la sección. Esc o «Seguir editando»: no se pierde nada. */}
+      <ConfirmDialog
+        open={!!salida}
+        tone="danger"
+        title="Hay cambios sin registrar"
+        message={`Modificó datos de «${seccion.titulo}» que todavía no se registraron como corrección. Si sale, se descartan.`}
+        confirmLabel="Descartar los cambios"
+        cancelLabel="Seguir editando"
+        onConfirm={descartarYSalir}
+        onCancel={() => setSalida(null)}
+      />
     </FormProvider>
   )
 }

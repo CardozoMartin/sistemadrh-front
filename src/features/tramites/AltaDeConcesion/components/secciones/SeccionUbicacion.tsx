@@ -4,8 +4,12 @@ import { usePuede } from '@/features/auth/components/RutaDeOficina'
 import { CascadaUbicacionFields, KmlUploadField, suministroVacio } from '../../../shared'
 import type { PreCargaForm } from '../../schemas'
 
-/** Sección 2: ubicación del inmueble y KML de la concesión. */
-export function SeccionUbicacion() {
+/**
+ * Sección 2: ubicación del inmueble y KML de la concesión.
+ * `soloPoligono`: en el cierre, la ubicación quedó aprobada en la resolución y no se cambia; solo se
+ * puede subir el polígono que falta.
+ */
+export function SeccionUbicacion({ soloPoligono = false }: { soloPoligono?: boolean }) {
   const { getValues, setValue, control } = useFormContext<PreCargaForm>()
   // El polígono cambia lo que se ve en el visor: subirlo es un permiso aparte.
   const puedeKml = usePuede()('KML_CARGAR')
@@ -19,9 +23,10 @@ export function SeccionUbicacion() {
 
   return (
     <div className="flex flex-col gap-8">
-      <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+      {/* fieldset disabled: en el cierre, la ubicación aprobada queda de solo lectura. */}
+      <fieldset disabled={soloPoligono} className="grid min-w-0 grid-cols-1 gap-6 md:grid-cols-3">
         <CascadaUbicacionFields prefix="ubicacion" required onUbicacionChange={reiniciarSuministro} />
-      </div>
+      </fieldset>
       <div className="border-t border-slate-200 pt-6 dark:border-slate-700">
         {puedeKml ? (
           <KmlUploadField name="ubicacion.poligono" />

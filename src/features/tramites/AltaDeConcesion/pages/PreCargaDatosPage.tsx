@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { FormProvider, useForm, type FieldErrors } from 'react-hook-form'
+import { FormProvider, useForm, useFormState, type FieldErrors } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { ROUTES } from '@/config/routes'
@@ -19,20 +19,38 @@ import type { AltaBackend } from '../backend.types'
 import { DatosOtorgamiento } from '../components/DatosOtorgamiento'
 import { SECCIONES_CON_COMPONENTE as SECCIONES, seccionDeCampo } from '../components/secciones'
 import type { InfoSeccion } from '../components/secciones/config'
+import { seccionModificada } from '../components/secciones/cambios'
+import { SeccionUbicacion } from '../components/secciones/SeccionUbicacion'
 import { useAccionAlta, useAlta, useDerivarCarga } from '../hooks'
 import { useHistorial } from '../../shared/circuito/expediente'
 import { crearPreCargaSchema, type PreCargaForm } from '../schemas'
 
 type Dialogo = 'enviar' | null
+/** Adónde se quería ir cuando la sección tenía cambios sin guardar. */
+type Salida = { tipo: 'seccion'; indice: number } | { tipo: 'expediente' }
 
 const TITULO = 'Alta de Concesión — Carga de datos'
 /** Etapas en las que Catastro puede editar (las mismas que valida el backend). */
 const EDITABLES = ['CARGA', 'CORRECCION', 'CIERRE']
 /**
  * Secciones que en el cierre no se modifican en absoluto (las aprobó la resolución): se muestran
- * solo para consultar y no se mandan al backend, que rechaza cualquier guardado de ellas.
+ * solo para consultar y no se mandan al backend, que rechaza cualquier guardado de ellas. La
+ * ubicación también, si ya tiene el polígono (si falta, solo se sube el polígono).
  */
 const FIJAS_EN_CIERRE: InfoSeccion['key'][] = ['usos']
+
+/** Qué se puede cambiar en el cierre, sección por sección (las mismas reglas que el backend). */
+const AVISO_CIERRE: Record<InfoSeccion['key'], string> = {
+  titular:
+    'En el cierre los titulares y sus domicilios legales no cambian: los aprobó la resolución. De cada persona solo se completan los datos que falten y se pueden actualizar el correo y el teléfono.',
+  ubicacion: 'La ubicación quedó aprobada en la resolución y no cambia. Falta el polígono: súbalo para poder hacer la verificación final.',
+  catastral: 'En el cierre solo se completan los datos catastrales vacíos: los que ya tienen valor quedaron aprobados en la resolución.',
+  registral: 'Los datos registrales (libro, folio, año, matrícula de dominio y serie) se pueden cargar o corregir en el cierre.',
+  usos: 'Los usos y los puntos de desagüe y entrega quedaron aprobados en la resolución: en el cierre se muestran solo para consultar y no se modifican. El caudal asignado se carga en la sección Suministro.',
+  suministro: 'Del camino de suministro solo se completan los datos vacíos. El caudal asignado sí se puede cargar o ajustar.',
+}
+const AVISO_UBICACION_FIJA =
+  'La ubicación y el polígono quedaron aprobados en la resolución: en el cierre se muestran solo para consultar y no se modifican. Un error en el polígono se arregla con «Corregir datos».'
 
 export default function PreCargaDatosPage() {
   const navigate = useNavigate()
@@ -164,57 +182,114 @@ function CargaDatos({ alta }: { alta: AltaBackend }) {
   const [alcanzada, setAlcanzada] = useState(etapa === 'CARGA' ? inicial : ultima)
   const [dialogo, setDialogo] = useState<Dialogo>(null)
   const [avisos, setAvisos] = useState<string[]>([])
+  const [salida, setSalida] = useState<Salida | null>(null)
 
   const form = useForm<PreCargaForm>({ resolver: zodResolver(schema), defaultValues: altaAFormulario(alta), mode: 'onTouched' })
+  const { dirtyFields } = useFormState({ control: form.control })
 
   const seccion = SECCIONES[actual]
   const esUltima = actual === ultima
-  const seccionFija = etapa === 'CIERRE' && FIJAS_EN_CIERRE.includes(seccion.key)
+  const cierre = etapa === 'CIERRE'
+  const tienePoligono = !!alta.ubicacion?.poligono
+  const seccionFija = cierre && (FIJAS_EN_CIERRE.includes(seccion.key) || (seccion.key === 'ubicacion' && tienePoligono))
   const ocupado = guardar.isPending || derivar.isPending
   const errorMutacion = guardar.error ?? derivar.error
+  const conCambios = !seccionFija && seccionModificada(dirtyFields, seccion.campos)
 
   // Si volvió observado: lo que pidió corregir la oficina (la última devolución del historial; las
   // actuaciones de otras oficinas vienen reservadas, la devolución la ve Catastro porque la recibe).
   const devolucion = etapa === 'CORRECCION' ? historial.data?.filter((h) => h.tipo === 'PASE' && h.esDevolucion).at(-1) : undefined
   const observacion = devolucion?.tipo === 'PASE' ? devolucion : undefined
 
-  function irA(indice: number) {
+  /** Va a otra sección. Los errores y avisos de la sección anterior no se arrastran. */
+  function mover(indice: number) {
     setActual(indice)
+    setAvisos([])
+    guardar.reset()
     window.scrollTo({ top: 0 })
   }
 
-  /** Valida y guarda la sección actual. Devuelve false si no se pudo. */
-  async function guardarActual(): Promise<boolean> {
+  function irAlExpediente() {
+    navigate(ROUTES.tramites.altaConcesion.circuito(alta.id))
+  }
+
+  /** Salir de la sección: si tiene cambios sin guardar, primero se pregunta qué hacer con ellos. */
+  function salir(destino: Salida) {
+    if (conCambios) return setSalida(destino)
+    if (destino.tipo === 'seccion') mover(destino.indice)
+    else irAlExpediente()
+  }
+  const irA = (indice: number) => indice !== actual && salir({ tipo: 'seccion', indice })
+
+  /**
+   * Valida y guarda la sección actual. Devuelve los avisos del backend (ej: el caudal asignado
+   * corregido a mano que se mantuvo) o false si no se pudo guardar.
+   */
+  async function guardarActual(): Promise<string[] | false> {
     // En el cierre, lo que aprobó la resolución no se guarda (no cambió: solo se consultó).
     if (seccionFija) {
       guardar.reset()
-      return true
+      return []
     }
     const valida = await form.trigger(seccion.campos, { shouldFocus: true })
     if (!valida) return false
     try {
       const respuesta = await guardar.mutateAsync({ clave: seccion.key, valores: form.getValues() })
-      setAvisos(respuesta.avisos ?? [])
       // El polígono ya quedó guardado en PostGIS: se deja de mandar el archivo en cada guardado.
       if (seccion.key === 'ubicacion') form.setValue('ubicacion.poligono', altaAFormulario(respuesta).ubicacion.poligono)
-      return true
+      // Al cambiar los usos la pantalla propone la suma nueva como caudal asignado, pero el backend
+      // mantiene el que Catastro corrigió a mano (y avisa): Suministro muestra el que quedó guardado.
+      if (seccion.key === 'usos') form.setValue('suministro.caudalAsignado', altaAFormulario(respuesta).suministro.caudalAsignado)
+      // Lo guardado pasa a ser el punto de partida: la sección deja de tener cambios sin guardar.
+      form.reset(form.getValues())
+      const avisosGuardado = respuesta.avisos ?? []
+      setAvisos(avisosGuardado)
+      return avisosGuardado
     } catch {
       return false // el error se muestra con guardar.error
     }
   }
 
+  /** Va a otra sección mostrando ahí los avisos de lo que se acaba de guardar. */
+  function moverConAvisos(indice: number, avisosGuardado: string[]) {
+    mover(indice)
+    setAvisos(avisosGuardado)
+  }
+
   async function siguiente() {
-    if (!(await guardarActual())) return
+    const avisosGuardado = await guardarActual()
+    if (avisosGuardado === false) return
     const proxima = actual + 1
     setAlcanzada((a) => Math.max(a, proxima))
-    irA(proxima)
+    moverConAvisos(proxima, avisosGuardado)
+  }
+
+  /** Cambios sin guardar → guardarlos y seguir adonde se iba. Si no se pudo, se queda en la sección. */
+  async function guardarYSalir() {
+    const destino = salida
+    setSalida(null)
+    if (!destino) return
+    const avisosGuardado = await guardarActual()
+    if (avisosGuardado === false) return
+    if (destino.tipo === 'seccion') moverConAvisos(destino.indice, avisosGuardado)
+    else irAlExpediente()
+  }
+
+  /** Cambios sin guardar → descartarlos (vuelve lo guardado) y seguir adonde se iba. */
+  function descartarYSalir() {
+    const destino = salida
+    setSalida(null)
+    if (!destino) return
+    for (const campo of seccion.campos) form.resetField(campo)
+    if (destino.tipo === 'seccion') mover(destino.indice)
+    else irAlExpediente()
   }
 
   // Validación completa antes de terminar. Si falla, se lleva al usuario a la sección con el primer error.
   const terminar = form.handleSubmit(
     async () => {
-      if (!(await guardarActual())) return
-      if (etapa === 'CIERRE') navigate(ROUTES.tramites.altaConcesion.circuito(alta.id))
+      if ((await guardarActual()) === false) return
+      if (etapa === 'CIERRE') irAlExpediente()
       else setDialogo('enviar')
     },
     (errors) => {
@@ -258,17 +333,19 @@ function CargaDatos({ alta }: { alta: AltaBackend }) {
           />
           <form noValidate onSubmit={(e) => void terminar(e)} className="p-6 md:p-8">
             {seccion.key === 'catastral' && <DatosOtorgamiento alta={alta} />}
+            {/* En el cierre: qué se puede cambiar en esta sección (las mismas reglas que el backend). */}
+            {cierre && (
+              <Alert tone="info" className="mb-6">
+                {seccion.key === 'ubicacion' && tienePoligono ? AVISO_UBICACION_FIJA : AVISO_CIERRE[seccion.key]}
+              </Alert>
+            )}
             {seccionFija ? (
-              <>
-                <Alert tone="info">
-                  Los usos y los puntos de desagüe y entrega quedaron aprobados en la resolución: en el cierre se muestran solo para consultar y no se modifican. El caudal asignado se
-                  carga en la sección Suministro.
-                </Alert>
-                {/* fieldset disabled: todos los campos y botones de la sección quedan de solo lectura. */}
-                <fieldset disabled className="mt-6 min-w-0">
-                  <seccion.Component />
-                </fieldset>
-              </>
+              // fieldset disabled: todos los campos y botones de la sección quedan de solo lectura.
+              <fieldset disabled className="min-w-0">
+                <seccion.Component />
+              </fieldset>
+            ) : cierre && seccion.key === 'ubicacion' ? (
+              <SeccionUbicacion soloPoligono />
             ) : (
               <seccion.Component />
             )}
@@ -286,7 +363,7 @@ function CargaDatos({ alta }: { alta: AltaBackend }) {
           )}
 
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-slate-50 px-6 py-4 md:px-8 dark:border-slate-700 dark:bg-slate-800/40">
-            <Button variant="ghost" size="sm" iconLeft="history" disabled={ocupado} onClick={() => navigate(ROUTES.tramites.altaConcesion.circuito(alta.id))}>
+            <Button variant="ghost" size="sm" iconLeft="history" disabled={ocupado} onClick={() => salir({ tipo: 'expediente' })}>
               Ver expediente
             </Button>
             <div className="flex gap-3">
@@ -316,6 +393,21 @@ function CargaDatos({ alta }: { alta: AltaBackend }) {
         onConfirm={confirmarEnvio}
         onCancel={() => setDialogo(null)}
       />
+
+      {/* Cambios sin guardar al salir de la sección. Esc o «Seguir editando»: no se pierde nada. */}
+      <ConfirmDialog
+        open={!!salida}
+        title="Hay cambios sin guardar"
+        message={`Modificó datos de «${seccion.titulo}» que todavía no se guardaron.`}
+        confirmLabel="Guardar cambios"
+        cancelLabel="Seguir editando"
+        onConfirm={() => void guardarYSalir()}
+        onCancel={() => setSalida(null)}
+      >
+        <button type="button" onClick={descartarYSalir} className="mx-auto block text-sm font-semibold text-red-600 hover:underline dark:text-red-400">
+          Descartar los cambios
+        </button>
+      </ConfirmDialog>
     </FormProvider>
   )
 }
