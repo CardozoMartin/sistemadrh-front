@@ -620,6 +620,18 @@ export function AccionesOficina({ alta }: { alta: AltaBackend }) {
       </div>
     )
   }
+  if (circuito.estado === 'ANULADO' || circuito.estado === 'ARCHIVADO') {
+    const anulado = circuito.estado === 'ANULADO'
+    return (
+      <div className="flex items-start gap-3 rounded-lg bg-slate-100 p-4 text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+        <Icon name={anulado ? 'cancel' : 'inventory_2'} className="text-[28px]!" />
+        <div>
+          <p className="font-bold">{anulado ? 'Trámite anulado: se inició por error y no sigue.' : 'Trámite archivado.'}</p>
+          <p className="text-sm">{anulado ? 'El motivo está en el historial. El número de expediente quedó libre para otro trámite.' : 'El detalle está en el historial.'}</p>
+        </div>
+      </div>
+    )
+  }
 
   // Quien no es de la oficina donde está el expediente, lo consulta sin actuar.
   if (!actor.puedeActuarEn(circuito.oficinaActual)) return <AvisoSoloConsulta oficina={circuito.oficinaNombre} />

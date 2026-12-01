@@ -10,7 +10,8 @@ const PASOS: { etapas: EtapaCircuito[]; oficina: string; detalle: string }[] = [
   { etapas: ['JURIDICO'], oficina: 'Jurídico', detalle: 'Dictamen' },
   { etapas: ['SECRETARIA_GENERAL'], oficina: 'Secretaría Gral.', detalle: 'Resolución' },
   { etapas: ['CIERRE'], oficina: 'Catastro', detalle: 'Verificación final' },
-  { etapas: ['ESPERA_PADRON'], oficina: 'Rentas', detalle: 'Padrón' },
+  // El padrón lo informa Rentas, pero lo carga Catastro.
+  { etapas: ['ESPERA_PADRON'], oficina: 'Catastro', detalle: 'Padrón' },
 ]
 
 /**
@@ -20,7 +21,9 @@ const PASOS: { etapas: EtapaCircuito[]; oficina: string; detalle: string }[] = [
 export function BarraEtapas({ circuito }: { circuito: CircuitoAlta }) {
   const actual = PASOS.findIndex((p) => p.etapas.includes(circuito.etapa))
   const finalizado = circuito.estado === 'FINALIZADO'
+  // Rechazado, anulado o archivado: el paso donde quedó se marca con una cruz (anulado y archivado, en gris).
   const rechazado = circuito.estado === 'RECHAZADO'
+  const cerrado = circuito.estado === 'ANULADO' || circuito.estado === 'ARCHIVADO'
   const alerta = circuito.estado === 'OBSERVADO' || circuito.estado === 'EN_ESPERA'
 
   return (
@@ -33,7 +36,9 @@ export function BarraEtapas({ circuito }: { circuito: CircuitoAlta }) {
           : esActual
             ? rechazado
               ? 'bg-red-600 text-white'
-              : alerta
+              : cerrado
+                ? 'bg-slate-500 text-white'
+                : alerta
                 ? 'bg-amber-500 text-white'
                 : 'bg-primary text-white ring-4 ring-primary/20'
             : 'bg-slate-200 text-slate-500 dark:bg-slate-700 dark:text-slate-400'
@@ -42,12 +47,12 @@ export function BarraEtapas({ circuito }: { circuito: CircuitoAlta }) {
             <div className="flex w-full items-center">
               <span className={cn('h-0.5 flex-1', i === 0 ? 'invisible' : hecho || esActual ? 'bg-green-600' : 'bg-slate-200 dark:bg-slate-700')} />
               <span className={cn('grid size-8 shrink-0 place-items-center rounded-full text-xs font-bold', color)}>
-                {hecho ? <Icon name="check" className="text-[18px]!" /> : rechazado && esActual ? <Icon name="close" className="text-[18px]!" /> : i + 1}
+                {hecho ? <Icon name="check" className="text-[18px]!" /> : (rechazado || cerrado) && esActual ? <Icon name="close" className="text-[18px]!" /> : i + 1}
               </span>
               <span className={cn('h-0.5 flex-1', i === PASOS.length - 1 ? 'invisible' : hecho ? 'bg-green-600' : 'bg-slate-200 dark:bg-slate-700')} />
             </div>
             <span className={cn('mt-1.5 text-xs font-semibold', esActual ? 'text-slate-900 dark:text-white' : 'text-slate-500 dark:text-slate-400')}>{p.oficina}</span>
-            <span className="text-[11px] text-slate-400">{circuito.etapa === 'CORRECCION' && i === 0 ? 'Corrección' : p.detalle}</span>
+            <span className="text-[11px] text-slate-400">{cerrado && esActual ? (circuito.estado === 'ANULADO' ? 'Anulado' : 'Archivado') : circuito.etapa === 'CORRECCION' && i === 0 ? 'Corrección' : p.detalle}</span>
           </li>
         )
       })}
