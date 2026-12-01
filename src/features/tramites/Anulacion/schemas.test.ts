@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { anioActual } from '../shared/schemas/expediente'
-import { cierreAnulacionSchema, inicioAnulacionSchema, motivoSchema } from './schemas'
+import { inicioAnulacionSchema, motivoSchema } from './schemas'
 
 const mensaje = (r: { success: boolean; error?: { issues: { message: string }[] } }) => r.error?.issues[0].message
 
@@ -64,11 +64,4 @@ describe('inicio de la anulación (Catastro, pasos 1-6)', () => {
   it('el checklist puede venir vacío en el schema (los obligatorios los controla faltantesDelChecklist)', () => {
     expect(inicioAnulacionSchema.safeParse({ ...valido, documentacionPresentada: [] }).success).toBe(true)
   })
-})
-
-describe('cierre de la anulación (circuito json-server)', () => {
-  it('sin confirmar que es irreversible no se finaliza', () => {
-    expect(mensaje(cierreAnulacionSchema.safeParse({ confirmaIrreversible: false }))).toMatch(/no se puede revertir/)
-  })
-  it('confirmado, se puede', () => expect(cierreAnulacionSchema.safeParse({ confirmaIrreversible: true }).success).toBe(true))
 })

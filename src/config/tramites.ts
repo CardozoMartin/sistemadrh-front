@@ -15,13 +15,10 @@ export const RUTA_TRAMITE: Record<TipoTramite, string> = {
 }
 
 /**
- * Pantalla donde cada oficina revisa un expediente de ese trámite. Los trámites que
- * todavía no tienen pantallas se derivan directo desde la bandeja.
+ * Pantalla donde cada oficina revisa un expediente de ese trámite en json-server. Los trámites de
+ * Catastro que ya van con la base de datos (alta, cambio de titularidad, anulación, ampliación /
+ * reducción y reubicación) no figuran: sus expedientes se abren desde la bandeja del backend.
  */
 export const RUTA_GESTION: Partial<Record<TipoTramite, (expedienteId: string) => string>> = {
-  alta_concesion: ROUTES.tramites.altaConcesion.gestion,
-  cambio_titularidad: ROUTES.tramites.cambioTitularidad.gestion,
-  anulacion: ROUTES.tramites.anulacion.gestion,
-  reduccion_ampliacion: ROUTES.tramites.reduccionAmpliacion.gestion,
   subdivision: ROUTES.tramites.subdivision.gestion,
 }

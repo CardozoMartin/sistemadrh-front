@@ -38,11 +38,5 @@ export const altaDeConcesionRoute: RouteObject = {
       handle: { crumb: 'Expediente' },
       lazy: lazyPage(() => import('./pages/CircuitoAltaPage')),
     },
-    // Circuito de las altas viejas de json-server (datos de demo anteriores al backend real).
-    {
-      path: 'expediente/:expedienteId',
-      handle: { crumb: 'Expediente' },
-      lazy: lazyPage(() => import('./pages/GestionExpedientePage')),
-    },
   ],
 }

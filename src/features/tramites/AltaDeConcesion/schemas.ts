@@ -62,8 +62,3 @@ export const preCargaVacia = (): PreCargaForm => ({
   usos: usosVacio(),
   suministro: suministroVacio(),
 })
-
-/** Completa un borrador guardado con una versión anterior del formulario (secciones nuevas vacías). */
-export function completarPreCarga(datos: Partial<PreCargaForm> | undefined): PreCargaForm {
-  return { ...preCargaVacia(), ...datos }
-}

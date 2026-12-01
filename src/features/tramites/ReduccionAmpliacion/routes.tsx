@@ -1,6 +1,6 @@
 import { Outlet, type RouteObject } from 'react-router'
 import { lazyPage } from '@/app/lazyPage'
-import { RutaConPermiso, RutaDeOficina } from '@/features/auth/components/RutaDeOficina'
+import { RutaConPermiso } from '@/features/auth/components/RutaDeOficina'
 
 export const reduccionAmpliacionRoute: RouteObject = {
   path: 'reduccion-ampliacion',
@@ -20,14 +20,5 @@ export const reduccionAmpliacionRoute: RouteObject = {
     },
     // Circuito en el backend real: lo ven todas las oficinas; cada panel controla quién actúa.
     { path: 'circuito/:expedienteId', handle: { crumb: 'Expediente' }, lazy: lazyPage(() => import('./pages/CircuitoModificacionPage')) },
-    // Circuito viejo de json-server (solo dev:mock / demo): como antes, solo Catastro.
-    {
-      element: (
-        <RutaDeOficina oficina="catastro">
-          <Outlet />
-        </RutaDeOficina>
-      ),
-      children: [{ path: 'expediente/:expedienteId', handle: { crumb: 'Expediente' }, lazy: lazyPage(() => import('./pages/GestionReduccionAmpliacionPage')) }],
-    },
   ],
 }

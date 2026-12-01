@@ -24,11 +24,3 @@ export const inicioAnulacionSchema = z.object({
 })
 
 export type InicioAnulacionForm = z.infer<typeof inicioAnulacionSchema>
-
-// --- Cierre en Catastro: baja lógica (prototipo FinalizarAnulacion.html) ------------------
-
-export const cierreAnulacionSchema = z.object({
-  confirmaIrreversible: z.boolean().refine(Boolean, 'Confirme que todo está completo: la anulación no se puede revertir.'),
-})
-
-export type CierreAnulacionForm = z.infer<typeof cierreAnulacionSchema>

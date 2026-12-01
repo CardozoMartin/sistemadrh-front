@@ -1,6 +1,6 @@
 import { Outlet, type RouteObject } from 'react-router'
 import { lazyPage } from '@/app/lazyPage'
-import { RutaConPermiso, RutaDeOficina } from '@/features/auth/components/RutaDeOficina'
+import { RutaConPermiso } from '@/features/auth/components/RutaDeOficina'
 
 export const cambioDeTitularidadRoute: RouteObject = {
   path: 'cambio-titularidad',
@@ -27,21 +27,6 @@ export const cambioDeTitularidadRoute: RouteObject = {
       path: 'circuito/:expedienteId',
       handle: { crumb: 'Expediente' },
       lazy: lazyPage(() => import('./pages/CircuitoCambioPage')),
-    },
-    // Circuito viejo de json-server (solo dev:mock / demo): como antes, solo Catastro.
-    {
-      element: (
-        <RutaDeOficina oficina="catastro">
-          <Outlet />
-        </RutaDeOficina>
-      ),
-      children: [
-        {
-          path: 'expediente/:expedienteId',
-          handle: { crumb: 'Expediente' },
-          lazy: lazyPage(() => import('./pages/GestionCambioTitularidadPage')),
-        },
-      ],
     },
   ],
 }

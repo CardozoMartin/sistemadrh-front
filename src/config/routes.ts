@@ -32,14 +32,11 @@ export const ROUTES = {
       circuito: (expedienteId: string) => `/tramites/alta-concesion/circuito/${expedienteId}`,
       /** Corrección de errores materiales (datos mal escritos, KML mal cargado), con permiso y motivo. */
       correccion: (expedienteId: string) => `/tramites/alta-concesion/${expedienteId}/correccion`,
-      /** Altas viejas de json-server (datos de demo anteriores al backend real). */
-      gestion: (expedienteId: string) => `/tramites/alta-concesion/expediente/${expedienteId}`,
     },
     cambioTitularidad: {
       /** Búsqueda de la concesión; al elegirla se asigna el expediente. */
       inicio: '/tramites/cambio-titularidad',
       datos: (expedienteId: string) => `/tramites/cambio-titularidad/${expedienteId}/datos`,
-      gestion: (expedienteId: string) => `/tramites/cambio-titularidad/expediente/${expedienteId}`,
       /** El expediente en el circuito de oficinas (backend real). */
       circuito: (expedienteId: string) => `/tramites/cambio-titularidad/circuito/${expedienteId}`,
     },
@@ -48,7 +45,6 @@ export const ROUTES = {
       inicio: '/tramites/anulacion',
       /** Verificación de datos e «Iniciar anulación» (backend real). */
       verificacion: (expedienteId: string) => `/tramites/anulacion/${expedienteId}/verificacion`,
-      gestion: (expedienteId: string) => `/tramites/anulacion/expediente/${expedienteId}`,
       /** El expediente en el circuito de oficinas (backend real). */
       circuito: (expedienteId: string) => `/tramites/anulacion/circuito/${expedienteId}`,
     },
@@ -57,7 +53,6 @@ export const ROUTES = {
       inicio: '/tramites/reduccion-ampliacion',
       /** Catastro: carga del plano (y corrección de lo observado). */
       datos: (expedienteId: string) => `/tramites/reduccion-ampliacion/${expedienteId}/datos`,
-      gestion: (expedienteId: string) => `/tramites/reduccion-ampliacion/expediente/${expedienteId}`,
       /** El expediente en el circuito de oficinas (backend real). */
       circuito: (expedienteId: string) => `/tramites/reduccion-ampliacion/circuito/${expedienteId}`,
     },
