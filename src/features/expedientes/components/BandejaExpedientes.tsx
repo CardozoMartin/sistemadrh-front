@@ -126,6 +126,7 @@ function CancelarAlta({ expediente, onCerrar }: { expediente: ExpedienteEnBandej
       confirmLabel="Anular"
       cancelLabel="Volver"
       loading={cancelar.isPending}
+      confirmDisabled={motivo.trim().length < 10}
       onCancel={cerrar}
       onConfirm={() => {
         if (!expediente) return
@@ -143,7 +144,7 @@ function CancelarAlta({ expediente, onCerrar }: { expediente: ExpedienteEnBandej
           className={controlClass({ className: 'resize-y' })}
         />
       </label>
-      {motivo.trim().length > 0 && motivo.trim().length < 10 && <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Mínimo 10 caracteres.</p>}
+      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Al menos 10 caracteres ({motivo.trim().length} / 10).</p>
       {cancelar.isError && <Alert className="mt-3">{mensajeDeError(cancelar.error)}</Alert>}
     </ConfirmDialog>
   )

@@ -17,6 +17,8 @@ interface ConfirmDialogProps {
   onCancel?: () => void
   /** Muestra el botón de confirmar cargando (el diálogo queda abierto hasta que termine). */
   loading?: boolean
+  /** Deshabilita el botón de confirmar (ej: falta completar un campo del diálogo). */
+  confirmDisabled?: boolean
   /** Contenido extra debajo del mensaje (ej: un campo de observaciones). */
   children?: ReactNode
 }
@@ -38,6 +40,7 @@ export function ConfirmDialog({
   onConfirm,
   onCancel,
   loading,
+  confirmDisabled,
   children,
 }: ConfirmDialogProps) {
   const ref = useRef<HTMLDialogElement>(null)
@@ -74,7 +77,7 @@ export function ConfirmDialog({
             {cancelLabel}
           </Button>
         )}
-        <Button size="sm" onClick={onConfirm} loading={loading} autoFocus={!children}>
+        <Button size="sm" onClick={onConfirm} loading={loading} disabled={confirmDisabled} autoFocus={!children}>
           {confirmLabel}
         </Button>
       </div>

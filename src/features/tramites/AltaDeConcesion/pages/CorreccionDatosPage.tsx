@@ -22,6 +22,7 @@ import { ResumenBorrador } from '../components/ResumenBorrador'
 import { SECCIONES_CON_COMPONENTE } from '../components/secciones'
 import type { InfoSeccion } from '../components/secciones/config'
 import { seccionModificada } from '../components/secciones/cambios'
+import { SeccionSuministro } from '../components/secciones/SeccionSuministro'
 import { useAccionAlta, useAlta } from '../hooks'
 import { crearPreCargaSchema, type PreCargaForm } from '../schemas'
 
@@ -51,7 +52,8 @@ function corregirSeccion(id: string, clave: InfoSeccion['key'], v: PreCargaForm,
     case 'registral':
       return altaConcesionApi.corregirInmueble(id, inmuebleADto(v.catastral, v.registral), motivo)
     case 'suministro':
-      return altaConcesionApi.corregirSuministro(id, suministroADto(v.suministro), motivo)
+      // El caudal asignado no se corrige (es lo otorgado): no se manda (undefined no va en el JSON).
+      return altaConcesionApi.corregirSuministro(id, { ...suministroADto(v.suministro), caudalAsignado: undefined }, motivo)
     case 'usos':
       throw new Error('Los usos no se corrigen.')
   }
@@ -234,7 +236,7 @@ function Correccion({ alta }: { alta: AltaBackend }) {
                 Para reemplazar el polígono hace falta además el permiso «Cargar o reemplazar el KML». Sin él puede corregir el departamento, la localidad y el distrito.
               </Alert>
             )}
-            <seccion.Component />
+            {seccion.key === 'suministro' ? <SeccionSuministro sinCaudal /> : <seccion.Component />}
           </form>
 
           {avisos.map((a) => (
@@ -266,6 +268,7 @@ function Correccion({ alta }: { alta: AltaBackend }) {
         confirmLabel="Registrar corrección"
         cancelLabel="Volver"
         loading={corregir.isPending}
+        confirmDisabled={motivo.trim().length < 10}
         onCancel={cerrarDialogo}
         onConfirm={guardar}
       >
@@ -279,7 +282,7 @@ function Correccion({ alta }: { alta: AltaBackend }) {
             className={controlClass({ className: 'resize-y' })}
           />
         </label>
-        {motivo.trim().length > 0 && motivo.trim().length < 10 && <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Mínimo 10 caracteres.</p>}
+        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Al menos 10 caracteres ({motivo.trim().length} / 10).</p>
       </ConfirmDialog>
 
       {/* Cambios sin registrar al salir de la sección. Esc o «Seguir editando»: no se pierde nada. */}
