@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { ARGENMAP, FONDOS, SATELITE } from './fondos'
+import { ruedaConCtrl } from './ruedaConCtrl'
 import { CENTRO_TUCUMAN, type LatLng } from '@/lib/geo'
 import { Icon } from '@/components/ui/Icon'
-
 
 interface Props {
   coordenadas: LatLng[]
@@ -20,13 +20,23 @@ export function PolygonPreviewMap({ coordenadas, etiqueta, className = 'h-72' }:
   const capaBase = useRef<L.Layer | null>(null)
   const poligono = useRef<L.Polygon | null>(null)
   const [satelite, setSatelite] = useState(true)
+  const [avisoRueda, setAvisoRueda] = useState(false)
 
-  // Crear / destruir el mapa
+  // Crear / destruir el mapa. La rueda solo hace zoom con Ctrl: así, al bajar la página sobre el
+  // mapa, no se aleja sin querer del polígono.
   useEffect(() => {
     if (!contenedor.current) return
-    const m = L.map(contenedor.current, { attributionControl: false }).setView(CENTRO_TUCUMAN, 13)
+    const m = L.map(contenedor.current, { attributionControl: false, scrollWheelZoom: false }).setView(CENTRO_TUCUMAN, 13)
     mapa.current = m
+    let ocultar: ReturnType<typeof setTimeout> | undefined
+    const sacarRueda = ruedaConCtrl(m, () => {
+      setAvisoRueda(true)
+      clearTimeout(ocultar)
+      ocultar = setTimeout(() => setAvisoRueda(false), 1500)
+    })
     return () => {
+      clearTimeout(ocultar)
+      sacarRueda()
       m.remove()
       mapa.current = null
       capaBase.current = null
@@ -67,14 +77,32 @@ export function PolygonPreviewMap({ coordenadas, etiqueta, className = 'h-72' }:
   return (
     <div className={`relative isolate overflow-hidden rounded-lg border border-slate-200 dark:border-slate-700 ${className}`}>
       <div ref={contenedor} className="h-full w-full" />
-      <button
-        type="button"
-        onClick={() => setSatelite((s) => !s)}
-        className="absolute top-3 right-3 z-[1000] flex items-center gap-1.5 rounded-lg bg-white/95 px-3 py-1.5 text-xs font-semibold text-slate-700 shadow hover:bg-white dark:bg-slate-800/95 dark:text-slate-200"
-      >
-        <Icon name={satelite ? 'map' : 'satellite_alt'} className="text-base!" />
-        {satelite ? 'Argenmap' : 'Satélite'}
-      </button>
+      {avisoRueda && (
+        <div className="pointer-events-none absolute inset-0 z-1000 grid place-items-center bg-slate-900/40 p-4">
+          <span className="rounded-lg bg-slate-900/85 px-4 py-2 text-sm font-semibold text-white shadow">Mantenga Ctrl y use la rueda para acercar o alejar el mapa</span>
+        </div>
+      )}
+      <div className="absolute top-3 right-3 z-1000 flex gap-2">
+        {coordenadas.length >= 3 && (
+          <button
+            type="button"
+            title="Volver a encuadrar el polígono"
+            onClick={() => poligono.current && mapa.current?.fitBounds(poligono.current.getBounds(), { padding: [30, 30] })}
+            className="flex items-center gap-1.5 rounded-lg bg-white/95 px-3 py-1.5 text-xs font-semibold text-slate-700 shadow hover:bg-white dark:bg-slate-800/95 dark:text-slate-200"
+          >
+            <Icon name="center_focus_strong" className="text-base!" />
+            Centrar
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => setSatelite((s) => !s)}
+          className="flex items-center gap-1.5 rounded-lg bg-white/95 px-3 py-1.5 text-xs font-semibold text-slate-700 shadow hover:bg-white dark:bg-slate-800/95 dark:text-slate-200"
+        >
+          <Icon name={satelite ? 'map' : 'satellite_alt'} className="text-base!" />
+          {satelite ? 'Argenmap' : 'Satélite'}
+        </button>
+      </div>
     </div>
   )
 }
