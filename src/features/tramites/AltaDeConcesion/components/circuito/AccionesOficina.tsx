@@ -15,6 +15,7 @@ import type { AltaBackend } from '../../backend.types'
 import { useAccionAlta, useAltaMientrasEspera, useAntecedentesDeuda, useCancelarDeuda, useTomar } from '../../hooks'
 import { Campo, Observaciones, Opciones } from '../../../shared/circuito/campos'
 import { AvisoDeudaEditable } from './AvisoDeudaEditable'
+import { fechaResolucion } from '../../resolucion'
 
 const hoy = () => new Date().toISOString().slice(0, 10)
 
@@ -483,6 +484,8 @@ function AccionCierre({ alta }: { alta: AltaBackend }) {
   const { mostrarAviso } = useNotificaciones()
   const [observaciones, setObservaciones] = useState('')
   const accion = useAccionAlta(alta.id, (id, obs: string | undefined) => altaConcesionApi.verificacionFinal(id, obs))
+  // Sin polígono no hay verificación final (el backend también lo exige): la concesión otorgada tiene que verse en el visor.
+  const sinPoligono = !alta.ubicacion?.poligono
   // Hecha la verificación final, el alta queda pendiente de padrón y se suelta: se vuelve a la bandeja.
   const verificar = () =>
     accion.mutate(observaciones || undefined, {
@@ -498,9 +501,37 @@ function AccionCierre({ alta }: { alta: AltaBackend }) {
     })
   return (
     <div className="flex flex-col gap-4">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 dark:border-green-500/30 dark:bg-green-500/10">
+          <p className="text-xs font-semibold tracking-wide text-green-800 uppercase dark:text-green-300">Número de concesión</p>
+          <p className="text-2xl font-bold text-green-700 dark:text-green-300">{alta.concesion.numero ? `N° ${alta.concesion.numero}` : '—'}</p>
+          <p className="text-xs text-green-800/80 dark:text-green-300/80">Asignado por Catastro de su libro de concesiones.</p>
+        </div>
+        <div className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 dark:border-green-500/30 dark:bg-green-500/10">
+          <p className="text-xs font-semibold tracking-wide text-green-800 uppercase dark:text-green-300">Resolución</p>
+          <p className="text-2xl font-bold text-green-700 dark:text-green-300">{alta.concesion.resolucion ? `${alta.concesion.resolucion.numero}/${alta.concesion.resolucion.anio}` : '—'}</p>
+          <p className="text-xs text-green-800/80 dark:text-green-300/80">
+            {alta.concesion.resolucion ? `Del ${fechaResolucion(alta.concesion.resolucion) ?? '—'} · cargada por Secretaría General.` : 'Sin resolución cargada.'}
+          </p>
+        </div>
+      </div>
       <p className="text-sm text-slate-600 dark:text-slate-300">
-        Resolución {alta.concesion.resolucion?.numero}/{alta.concesion.resolucion?.anio} · Concesión N° {alta.concesion.numero}. Complete los datos que falten y haga la verificación final. El alta queda <strong>pendiente de padrón</strong> en la bandeja de Catastro: cuando Rentas lo informe (30 a 60 días), se carga desde ahí y el trámite finaliza.
+        Complete los datos que falten (el caudal asignado y los datos registrales se cargan acá) y haga la verificación final. El alta queda <strong>pendiente de padrón</strong> en la bandeja de Catastro: cuando Rentas lo informe (30 a 60 días), se carga desde ahí y el trámite finaliza.
       </p>
+      {sinPoligono && (
+        <div className="flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 dark:border-amber-500/30 dark:bg-amber-500/10">
+          <Icon name="map" className="mt-0.5 text-amber-600 dark:text-amber-300" />
+          <div className="text-sm text-amber-800 dark:text-amber-200">
+            <p className="font-semibold">Falta el polígono de la concesión (KML o GeoJSON)</p>
+            <p>
+              Es obligatorio para la verificación final: sin él la concesión no se ve en el visor ni se puede publicar en el mapa. Cargarlo requiere el permiso «Cargar o reemplazar el KML».
+            </p>
+            <Button size="sm" className="mt-2" iconLeft="upload_file" onClick={() => navigate(ROUTES.tramites.altaConcesion.datos(alta.id, 'ubicacion'))}>
+              Cargar el polígono
+            </Button>
+          </div>
+        </div>
+      )}
       <div>
         <Button variant="secondary" iconLeft="edit" onClick={() => navigate(ROUTES.tramites.altaConcesion.datos(alta.id))}>
           Completar o revisar datos
@@ -509,7 +540,7 @@ function AccionCierre({ alta }: { alta: AltaBackend }) {
       <Observaciones valor={observaciones} onChange={setObservaciones} />
       {accion.error && <Alert>{mensajeDeError(accion.error)}</Alert>}
       <div>
-        <Button iconRight="task_alt" loading={accion.isPending} onClick={verificar}>
+        <Button iconRight="task_alt" loading={accion.isPending} disabled={sinPoligono} title={sinPoligono ? 'Falta cargar el polígono (KML o GeoJSON)' : undefined} onClick={verificar}>
           Verificación final: queda pendiente de padrón
         </Button>
       </div>

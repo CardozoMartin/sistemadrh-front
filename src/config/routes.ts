@@ -26,7 +26,8 @@ export const ROUTES = {
     altaConcesion: {
       inicio: '/tramites/alta-concesion',
       /** Carga y corrección de datos en Catastro (backend real; el id es el del expediente). */
-      datos: (expedienteId: string) => `/tramites/alta-concesion/${expedienteId}/datos`,
+      /** `seccion`: abre directamente en esa sección (ej: 'ubicacion' para cargar el polígono en el cierre). */
+      datos: (expedienteId: string, seccion?: string) => `/tramites/alta-concesion/${expedienteId}/datos${seccion ? `?seccion=${seccion}` : ''}`,
       /** El expediente en el circuito de oficinas (backend real): tomar, actuar, historial. */
       circuito: (expedienteId: string) => `/tramites/alta-concesion/circuito/${expedienteId}`,
       /** Corrección de errores materiales (datos mal escritos, KML mal cargado), con permiso y motivo. */

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { PolygonPreviewMap } from '@/components/map/PolygonPreviewMap'
 import type { AltaBackend } from '../../backend.types'
+import { textoResolucion } from '../../resolucion'
 
 function Bloque({ titulo, children }: { titulo: string; children: ReactNode }) {
   return (
@@ -30,6 +31,15 @@ export function DatosAlta({ alta }: { alta: AltaBackend }) {
 
   return (
     <div className="flex flex-col gap-6">
+      {(alta.concesion.numero || alta.concesion.resolucion) && (
+        <Bloque titulo="Concesión otorgada">
+          <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <Dato etiqueta="N° de concesión" valor={alta.concesion.numero} />
+            <Dato etiqueta="Resolución" valor={alta.concesion.resolucion && textoResolucion(alta.concesion.resolucion)} />
+          </dl>
+        </Bloque>
+      )}
+
       <Bloque titulo={alta.titulares.length > 1 ? `Titulares (${alta.titulares.length})` : 'Titular'}>
         <ul className="flex flex-col gap-1">
           {alta.titulares.map((t) => (
@@ -64,6 +74,10 @@ export function DatosAlta({ alta }: { alta: AltaBackend }) {
           <Dato etiqueta="Parcela" valor={alta.inmueble?.catastral.parcela} />
           <Dato etiqueta="Circunscripción / Sección" valor={[alta.inmueble?.catastral.circunscripcion, alta.inmueble?.catastral.seccion].filter(Boolean).join(' / ')} />
           <Dato etiqueta="Padrón" valor={alta.inmueble?.catastral.padron} />
+          <Dato etiqueta="Libro / Folio" valor={[alta.inmueble?.registral.libro, alta.inmueble?.registral.folio].filter(Boolean).join(' / ')} />
+          <Dato etiqueta="Año de dominio" valor={alta.inmueble?.registral.anio} />
+          <Dato etiqueta="Matrícula de dominio" valor={alta.inmueble?.registral.matricula} />
+          <Dato etiqueta="Serie" valor={alta.inmueble?.registral.serie} />
         </dl>
       </Bloque>
 

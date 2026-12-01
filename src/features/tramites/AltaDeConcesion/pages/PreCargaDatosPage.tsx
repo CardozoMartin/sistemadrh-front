@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { FormProvider, useForm, type FieldErrors } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useNavigate, useParams } from 'react-router'
+import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { ROUTES } from '@/config/routes'
 import { Alert, EmptyState, ErrorState, LoadingState } from '@/components/feedback/States'
 import { Button } from '@/components/ui/Button'
@@ -16,7 +16,7 @@ import { esNoEncontrado, mensajeDeError } from '@/services/api/errors'
 import { altaAFormulario, inmuebleADto, seccionAlcanzada, suministroADto, titularesADto, ubicacionAFormData, usosADto } from '../adaptadores'
 import { altaConcesionApi } from '../api'
 import type { AltaBackend } from '../backend.types'
-import { ResumenBorrador } from '../components/ResumenBorrador'
+import { DatosOtorgamiento } from '../components/DatosOtorgamiento'
 import { SECCIONES_CON_COMPONENTE as SECCIONES, seccionDeCampo } from '../components/secciones'
 import type { InfoSeccion } from '../components/secciones/config'
 import { useAccionAlta, useAlta, useDerivarCarga } from '../hooks'
@@ -153,7 +153,12 @@ function CargaDatos({ alta }: { alta: AltaBackend }) {
   })
 
   const ultima = SECCIONES.length - 1
-  const inicial = etapa === 'CARGA' ? seccionAlcanzada(alta) : 0
+  // ?seccion=ubicacion: se abre en esa sección (ej: desde el cierre, a cargar el polígono que falta).
+  // En la carga solo si ya se llegó hasta ahí (no se saltean pasos).
+  const [params] = useSearchParams()
+  const pedida = SECCIONES.findIndex((s) => s.key === params.get('seccion'))
+  const alcanzable = etapa === 'CARGA' ? seccionAlcanzada(alta) : ultima
+  const inicial = pedida >= 0 && pedida <= alcanzable ? pedida : etapa === 'CARGA' ? seccionAlcanzada(alta) : 0
   const [actual, setActual] = useState(inicial)
   // En corrección y cierre todo ya se cargó una vez: se puede ir a cualquier sección.
   const [alcanzada, setAlcanzada] = useState(etapa === 'CARGA' ? inicial : ultima)
@@ -232,8 +237,6 @@ function CargaDatos({ alta }: { alta: AltaBackend }) {
       <PageHeader title={etapa === 'CARGA' ? TITULO : etapa === 'CORRECCION' ? 'Alta de Concesión — Corrección de observaciones' : 'Alta de Concesión — Cierre: datos que faltan'} />
 
       <div className="flex flex-col gap-6">
-        <ResumenBorrador alta={alta} />
-
         {observacion && (
           <Alert>
             <p className="font-semibold">
@@ -254,10 +257,12 @@ function CargaDatos({ alta }: { alta: AltaBackend }) {
             extra={<AvisoObligatorios />}
           />
           <form noValidate onSubmit={(e) => void terminar(e)} className="p-6 md:p-8">
+            {seccion.key === 'catastral' && <DatosOtorgamiento alta={alta} />}
             {seccionFija ? (
               <>
                 <Alert tone="info">
-                  Los usos, el caudal y los puntos de desagüe y entrega quedaron aprobados en la resolución: en el cierre se muestran solo para consultar y no se modifican.
+                  Los usos y los puntos de desagüe y entrega quedaron aprobados en la resolución: en el cierre se muestran solo para consultar y no se modifican. El caudal asignado se
+                  carga en la sección Suministro.
                 </Alert>
                 {/* fieldset disabled: todos los campos y botones de la sección quedan de solo lectura. */}
                 <fieldset disabled className="mt-6 min-w-0">
