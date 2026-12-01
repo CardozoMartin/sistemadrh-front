@@ -99,6 +99,8 @@ export interface AltaBackend {
     registral: { libro: string | null; folio: string | null; anio: number | null; matricula: string | null; serie: string | null }
   } | null
   usos: {
+    /** En el cierre no se modifican: venían de la pre carga (los aprobó la resolución). Si se cargaron en el cierre, false. */
+    fijosEnCierre: boolean
     caracter: 'PERMANENTE' | 'EVENTUAL' | null
     codigoServicio: number | null
     periodoInicio: string | null

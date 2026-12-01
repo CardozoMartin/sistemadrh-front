@@ -33,22 +33,26 @@ const TITULO = 'Alta de Concesión — Carga de datos'
 /** Etapas en las que Catastro puede editar (las mismas que valida el backend). */
 const EDITABLES = ['CARGA', 'CORRECCION', 'CIERRE']
 /**
- * Secciones que en el cierre no se modifican en absoluto (las aprobó la resolución): se muestran
- * solo para consultar y no se mandan al backend, que rechaza cualquier guardado de ellas. La
- * ubicación también, si ya tiene el polígono (si falta, solo se sube el polígono).
+ * Pre carga (carga y corrección de observaciones): solo el titular y la ubicación son obligatorios
+ * (la ubicación, para que el expediente le llegue al Distrito que corresponde). Estas secciones se
+ * pueden dejar para el cierre, donde son obligatorias: hay datos que recién se obtienen al final.
  */
-const FIJAS_EN_CIERRE: InfoSeccion['key'][] = ['usos']
+const OPCIONALES_EN_PRECARGA: InfoSeccion['key'][] = ['catastral', 'registral', 'usos', 'suministro']
+const AVISO_OPCIONAL =
+  'Esta sección es optativa en la pre carga: puede completarla ahora o dejarla para el cierre, donde es obligatoria para la verificación final.'
 
 /** Qué se puede cambiar en el cierre, sección por sección (las mismas reglas que el backend). */
 const AVISO_CIERRE: Record<InfoSeccion['key'], string> = {
   titular:
     'En el cierre los titulares y sus domicilios legales no cambian: los aprobó la resolución. De cada persona solo se completan los datos que falten y se pueden actualizar el correo y el teléfono.',
   ubicacion: 'La ubicación quedó aprobada en la resolución y no cambia. Falta el polígono: súbalo para poder hacer la verificación final.',
-  catastral: 'En el cierre solo se completan los datos catastrales vacíos: los que ya tienen valor quedaron aprobados en la resolución.',
+  catastral: 'En el cierre solo se completan los datos catastrales vacíos: los que ya tienen valor quedaron aprobados en la resolución. Si faltan, son obligatorios para la verificación final.',
   registral: 'Los datos registrales (libro, folio, año, matrícula de dominio y serie) se pueden cargar o corregir en el cierre.',
-  usos: 'Los usos y los puntos de desagüe y entrega quedaron aprobados en la resolución: en el cierre se muestran solo para consultar y no se modifican. El caudal asignado se carga en la sección Suministro.',
-  suministro: 'Del camino de suministro solo se completan los datos vacíos. El caudal asignado sí se puede cargar o ajustar.',
+  usos: 'Los usos no venían de la pre carga: se cargan en el cierre y son obligatorios para la verificación final. Hasta la verificación final se pueden corregir.',
+  suministro: 'Del camino de suministro solo se completan los datos vacíos (si falta, es obligatorio para la verificación final). El caudal asignado sí se puede cargar o ajustar.',
 }
+const AVISO_USOS_FIJOS =
+  'Los usos y los puntos de desagüe y entrega vienen de la pre carga y quedaron aprobados en la resolución: en el cierre se muestran solo para consultar y no se modifican. El caudal asignado se carga en la sección Suministro.'
 const AVISO_UBICACION_FIJA =
   'La ubicación y el polígono quedaron aprobados en la resolución: en el cierre se muestran solo para consultar y no se modifican. Un error en el polígono se arregla con «Corregir datos».'
 
@@ -175,11 +179,13 @@ function CargaDatos({ alta }: { alta: AltaBackend }) {
   // En la carga solo si ya se llegó hasta ahí (no se saltean pasos).
   const [params] = useSearchParams()
   const pedida = SECCIONES.findIndex((s) => s.key === params.get('seccion'))
-  const alcanzable = etapa === 'CARGA' ? seccionAlcanzada(alta) : ultima
+  // En la carga, con el titular y la ubicación guardados (lo obligatorio), se puede ir a cualquier
+  // sección: las demás son optativas. En corrección y cierre, a cualquiera.
+  const obligatoriasListas = alta.pasos.titulares && alta.pasos.ubicacion
+  const alcanzable = etapa !== 'CARGA' || obligatoriasListas ? ultima : seccionAlcanzada(alta)
   const inicial = pedida >= 0 && pedida <= alcanzable ? pedida : etapa === 'CARGA' ? seccionAlcanzada(alta) : 0
   const [actual, setActual] = useState(inicial)
-  // En corrección y cierre todo ya se cargó una vez: se puede ir a cualquier sección.
-  const [alcanzada, setAlcanzada] = useState(etapa === 'CARGA' ? inicial : ultima)
+  const [alcanzada, setAlcanzada] = useState(alcanzable)
   const [dialogo, setDialogo] = useState<Dialogo>(null)
   const [avisos, setAvisos] = useState<string[]>([])
   const [salida, setSalida] = useState<Salida | null>(null)
@@ -191,7 +197,10 @@ function CargaDatos({ alta }: { alta: AltaBackend }) {
   const esUltima = actual === ultima
   const cierre = etapa === 'CIERRE'
   const tienePoligono = !!alta.ubicacion?.poligono
-  const seccionFija = cierre && (FIJAS_EN_CIERRE.includes(seccion.key) || (seccion.key === 'ubicacion' && tienePoligono))
+  // En el cierre, sin cambios: la ubicación con polígono y los usos que venían de la pre carga.
+  const usosFijos = !!alta.usos?.fijosEnCierre
+  const seccionFija = cierre && ((seccion.key === 'usos' && usosFijos) || (seccion.key === 'ubicacion' && tienePoligono))
+  const seccionOpcional = !cierre && OPCIONALES_EN_PRECARGA.includes(seccion.key)
   const ocupado = guardar.isPending || derivar.isPending
   const errorMutacion = guardar.error ?? derivar.error
   const conCambios = !seccionFija && seccionModificada(dirtyFields, seccion.campos)
@@ -260,8 +269,16 @@ function CargaDatos({ alta }: { alta: AltaBackend }) {
     const avisosGuardado = await guardarActual()
     if (avisosGuardado === false) return
     const proxima = actual + 1
-    setAlcanzada((a) => Math.max(a, proxima))
+    // Guardada la ubicación (con el titular, lo obligatorio), las demás secciones quedan a mano.
+    setAlcanzada((a) => Math.max(a, seccion.key === 'ubicacion' ? ultima : proxima))
     moverConAvisos(proxima, avisosGuardado)
+  }
+
+  /** Sección optativa en la pre carga: se deja para el cierre y se pasa a la siguiente. */
+  function completarEnElCierre() {
+    const proxima = actual + 1
+    setAlcanzada((a) => Math.max(a, proxima))
+    salir({ tipo: 'seccion', indice: proxima })
   }
 
   /** Cambios sin guardar → guardarlos y seguir adonde se iba. Si no se pudo, se queda en la sección. */
@@ -285,12 +302,11 @@ function CargaDatos({ alta }: { alta: AltaBackend }) {
     else irAlExpediente()
   }
 
-  // Validación completa antes de terminar. Si falla, se lleva al usuario a la sección con el primer error.
-  const terminar = form.handleSubmit(
+  // Cierre: validación completa (todo es obligatorio). Si falla, se lleva al usuario a la sección con el primer error.
+  const terminarCierre = form.handleSubmit(
     async () => {
       if ((await guardarActual()) === false) return
-      if (etapa === 'CIERRE') irAlExpediente()
-      else setDialogo('enviar')
+      irAlExpediente()
     },
     (errors) => {
       const path = primerError(errors)
@@ -298,6 +314,22 @@ function CargaDatos({ alta }: { alta: AltaBackend }) {
       if (indice >= 0 && indice !== actual) irA(indice)
     },
   )
+
+  // Pre carga: para enviar solo hacen falta el titular y la ubicación. La sección actual se guarda si
+  // tiene cambios; las optativas que quedaron vacías se completan en el cierre.
+  async function terminarPrecarga() {
+    if (conCambios && (await guardarActual()) === false) return
+    for (const [indice, s] of SECCIONES.entries()) {
+      if (OPCIONALES_EN_PRECARGA.includes(s.key)) continue
+      if (!(await form.trigger(s.campos, { shouldFocus: true }))) {
+        if (indice !== actual) irA(indice)
+        return
+      }
+    }
+    setDialogo('enviar')
+  }
+
+  const terminar = () => void (cierre ? terminarCierre() : terminarPrecarga())
 
   function confirmarEnvio() {
     setDialogo(null)
@@ -331,12 +363,24 @@ function CargaDatos({ alta }: { alta: AltaBackend }) {
             icono={seccion.icono}
             extra={<AvisoObligatorios />}
           />
-          <form noValidate onSubmit={(e) => void terminar(e)} className="p-6 md:p-8">
+          <form
+            noValidate
+            onSubmit={(e) => {
+              e.preventDefault()
+              terminar()
+            }}
+            className="p-6 md:p-8"
+          >
             {seccion.key === 'catastral' && <DatosOtorgamiento alta={alta} />}
             {/* En el cierre: qué se puede cambiar en esta sección (las mismas reglas que el backend). */}
             {cierre && (
               <Alert tone="info" className="mb-6">
-                {seccion.key === 'ubicacion' && tienePoligono ? AVISO_UBICACION_FIJA : AVISO_CIERRE[seccion.key]}
+                {seccion.key === 'ubicacion' && tienePoligono ? AVISO_UBICACION_FIJA : seccion.key === 'usos' && usosFijos ? AVISO_USOS_FIJOS : AVISO_CIERRE[seccion.key]}
+              </Alert>
+            )}
+            {seccionOpcional && (
+              <Alert tone="info" className="mb-6">
+                {AVISO_OPCIONAL}
               </Alert>
             )}
             {seccionFija ? (
@@ -370,8 +414,13 @@ function CargaDatos({ alta }: { alta: AltaBackend }) {
               <Button variant="secondary" size="sm" iconLeft="arrow_back" disabled={actual === 0 || ocupado} onClick={() => irA(actual - 1)}>
                 Anterior
               </Button>
+              {seccionOpcional && !esUltima && (
+                <Button variant="secondary" size="sm" iconRight="skip_next" disabled={ocupado} onClick={completarEnElCierre}>
+                  Completar en el cierre
+                </Button>
+              )}
               {esUltima ? (
-                <Button size="sm" iconRight={etapa === 'CIERRE' ? 'save' : 'send'} loading={ocupado} disabled={ocupado} onClick={() => void terminar()}>
+                <Button size="sm" iconRight={etapa === 'CIERRE' ? 'save' : 'send'} loading={ocupado} disabled={ocupado} onClick={terminar}>
                   {ocupado ? 'Guardando…' : textoTerminar}
                 </Button>
               ) : (

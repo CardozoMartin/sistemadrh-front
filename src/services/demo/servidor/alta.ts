@@ -92,6 +92,8 @@ export function armarAlta(db: Db, id: string): AltaBackend {
     usos: alta.usos
       ? {
           ...alta.usos,
+          // El emulador no distingue usos cargados en el cierre: como antes, fijos en el cierre.
+          fijosEnCierre: true,
           desague: desague ? coordenada(desague) : null,
           puntoEntrega: entrega ? { ...coordenada(entrega), referencia: entrega.referencia } : null,
           caudalCalculado: +alta.usos.items.reduce((s, i) => s + i.caudal, 0).toFixed(2),

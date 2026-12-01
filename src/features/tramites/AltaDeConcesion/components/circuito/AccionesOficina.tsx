@@ -479,6 +479,13 @@ function AccionSecretaria({ alta }: { alta: AltaBackend }) {
 // Catastro: cierre
 // ---------------------------------------------------------------------------
 
+/** Lo que se exige para la verificación final, además del titular y la ubicación (obligatorios desde la pre carga). */
+const SECCIONES_PARA_CIERRE: { paso: keyof AltaBackend['pasos']; nombre: string }[] = [
+  { paso: 'inmueble', nombre: 'datos catastrales' },
+  { paso: 'usos', nombre: 'usos' },
+  { paso: 'suministro', nombre: 'suministro' },
+]
+
 function AccionCierre({ alta }: { alta: AltaBackend }) {
   const navigate = useNavigate()
   const { mostrarAviso } = useNotificaciones()
@@ -486,6 +493,9 @@ function AccionCierre({ alta }: { alta: AltaBackend }) {
   const accion = useAccionAlta(alta.id, (id, obs: string | undefined) => altaConcesionApi.verificacionFinal(id, obs))
   // Sin polígono no hay verificación final (el backend también lo exige): la concesión otorgada tiene que verse en el visor.
   const sinPoligono = !alta.ubicacion?.poligono
+  // En la pre carga solo eran obligatorios el titular y la ubicación: en el cierre se exige todo.
+  const faltan = SECCIONES_PARA_CIERRE.filter((s) => !alta.pasos[s.paso]).map((s) => s.nombre)
+  const incompleto = sinPoligono || faltan.length > 0
   // Hecha la verificación final, el alta queda pendiente de padrón y se suelta: se vuelve a la bandeja.
   const verificar = () =>
     accion.mutate(observaciones || undefined, {
@@ -532,15 +542,30 @@ function AccionCierre({ alta }: { alta: AltaBackend }) {
           </div>
         </div>
       )}
+      {faltan.length > 0 && (
+        <div className="flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 dark:border-amber-500/30 dark:bg-amber-500/10">
+          <Icon name="checklist" className="mt-0.5 text-amber-600 dark:text-amber-300" />
+          <div className="text-sm text-amber-800 dark:text-amber-200">
+            <p className="font-semibold">Falta completar: {faltan.join(', ')}</p>
+            <p>En la pre carga eran optativos; para la verificación final son obligatorios.</p>
+          </div>
+        </div>
+      )}
       <div>
-        <Button variant="secondary" iconLeft="edit" onClick={() => navigate(ROUTES.tramites.altaConcesion.datos(alta.id))}>
+        <Button variant={faltan.length ? 'primary' : 'secondary'} iconLeft="edit" onClick={() => navigate(ROUTES.tramites.altaConcesion.datos(alta.id))}>
           Completar o revisar datos
         </Button>
       </div>
       <Observaciones valor={observaciones} onChange={setObservaciones} />
       {accion.error && <Alert>{mensajeDeError(accion.error)}</Alert>}
       <div>
-        <Button iconRight="task_alt" loading={accion.isPending} disabled={sinPoligono} title={sinPoligono ? 'Falta cargar el polígono (KML o GeoJSON)' : undefined} onClick={verificar}>
+        <Button
+          iconRight="task_alt"
+          loading={accion.isPending}
+          disabled={incompleto}
+          title={incompleto ? `Falta completar: ${[...faltan, ...(sinPoligono ? ['el polígono'] : [])].join(', ')}` : undefined}
+          onClick={verificar}
+        >
           Verificación final: queda pendiente de padrón
         </Button>
       </div>
