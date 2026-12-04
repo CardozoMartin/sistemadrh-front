@@ -17,6 +17,10 @@ export function finDePeriodo(inicio: string, anios: number): string {
 /** 'AAAA-MM-DD' → 'DD/MM/AAAA'. */
 export const fechaCorta = (iso: string): string => iso.split('-').reverse().join('/')
 
+/** Un instante (ISO con hora) → «04/12/2026 08:41», en la hora local. */
+export const fechaHora = (iso: string): string =>
+  new Date(iso).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+
 const rtf = new Intl.RelativeTimeFormat('es', { numeric: 'auto' })
 
 /** "hace 5 minutos", "ayer"… (para avisos y notificaciones). */

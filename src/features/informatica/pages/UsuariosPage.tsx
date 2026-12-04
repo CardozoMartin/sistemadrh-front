@@ -7,12 +7,29 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { Icon } from '@/components/ui/Icon'
 import { Modal } from '@/components/ui/Modal'
 import { PageHeader } from '@/components/ui/PageHeader'
-import { formatearFecha } from '@/config/expedientes'
 import { useSesion } from '@/features/auth/context'
 import { cn } from '@/lib/cn'
+import { fechaHora } from '@/lib/fechas'
 import { mensajeDeError } from '@/services/api/errors'
-import { useAccionUsuario, useMatrizPermisos, useUsuarios, usuariosApi, type ConClaveTemporal, type FiltrosUsuarios, type UsuarioListado } from '../api'
+import {
+  permisosDeOficina,
+  plantillaDe,
+  useAccionUsuario,
+  useMatrizPermisos,
+  useUsuario,
+  useUsuarios,
+  usuariosApi,
+  type ConClaveTemporal,
+  type FiltrosUsuarios,
+  type MatrizPermisos,
+  type UsuarioListado,
+} from '../api'
+import { ListaDoblePermisos } from '../components/ListaDoblePermisos'
 import { UsuarioDialog } from '../components/UsuarioDialog'
+import { datosDelUsuario, mismosPermisos } from '../usuarios'
+
+/** Valor del filtro de oficina para los usuarios sin oficina (administradores). */
+const SIN_OFICINA = '-'
 
 function Etiqueta({ tono, children }: { tono: 'verde' | 'gris' | 'ambar' | 'rojo' | 'azul'; children: string }) {
   const clases = {
@@ -66,7 +83,11 @@ function ClaveTemporalDialog({ dato, onCerrar }: { dato: ConClaveTemporal; onCer
   )
 }
 
-/** ABM de usuarios (solo administradores). */
+/**
+ * Usuarios (solo administradores). A la izquierda el listado; a la derecha el usuario elegido con
+ * sus datos y sus permisos en dos listas: los de su oficina que no tiene y los que tiene. Se pasan
+ * de una a la otra con las flechas y se guardan juntos.
+ */
 export default function UsuariosPage() {
   const { usuario: yo } = useSesion()
   const [f, setF] = useState<FiltrosUsuarios>({ estado: 'activos' })
@@ -75,9 +96,15 @@ export default function UsuariosPage() {
     const t = setTimeout(() => setF((x) => ({ ...x, texto: texto.trim() || undefined })), 300)
     return () => clearTimeout(t)
   }, [texto])
-
-  const usuarios = useUsuarios(f)
+  // «Sin oficina» se filtra acá: el backend filtra por una oficina concreta.
+  const [oficina, setOficina] = useState('')
+  const usuarios = useUsuarios({ ...f, oficina: oficina && oficina !== SIN_OFICINA ? oficina : undefined })
+  const lista = (usuarios.data ?? []).filter((u) => oficina !== SIN_OFICINA || !u.oficina)
   const matriz = useMatrizPermisos()
+
+  const [elegidoId, setElegidoId] = useState<string | null>(null)
+  /** Los permisos que se están armando para el elegido (null: sin cambios). */
+  const [borrador, setBorrador] = useState<string[] | null>(null)
   const [editando, setEditando] = useState<UsuarioListado | 'nuevo' | null>(null)
   const [clave, setClave] = useState<ConClaveTemporal | null>(null)
   const [paraBaja, setParaBaja] = useState<UsuarioListado | null>(null)
@@ -87,146 +114,169 @@ export default function UsuariosPage() {
 
   const crear = useAccionUsuario(usuariosApi.crear)
   const actualizar = useAccionUsuario(usuariosApi.actualizar)
+  const guardarPermisos = useAccionUsuario(usuariosApi.actualizar)
   const baja = useAccionUsuario(usuariosApi.baja)
   const reactivar = useAccionUsuario(usuariosApi.reactivar)
   const restablecer = useAccionUsuario(usuariosApi.restablecerClave)
-  const errorAccion = baja.error ?? reactivar.error ?? restablecer.error
 
-  function tabla() {
+  // El elegido se pide aparte: sigue a la vista aunque el filtro lo saque del listado (ej: después de darlo de baja).
+  const consultaElegido = useUsuario(elegidoId)
+  const elegido = consultaElegido.data ?? null
+  const hayCambios = !!elegido && borrador !== null && !mismosPermisos(borrador, elegido.permisos)
+
+  // Cerrar la pestaña con permisos sin guardar pide confirmación.
+  useEffect(() => {
+    if (!hayCambios) return
+    const avisar = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener('beforeunload', avisar)
+    return () => window.removeEventListener('beforeunload', avisar)
+  }, [hayCambios])
+
+  /** Pasar a otro usuario (o editar sus datos) descarta los permisos sin guardar: se pregunta antes. */
+  const descartarCambios = () => !hayCambios || window.confirm('Hay permisos sin guardar. ¿Descartarlos?')
+
+  function elegir(u: UsuarioListado) {
+    if (u.id === elegidoId || !descartarCambios()) return
+    setElegidoId(u.id)
+    setBorrador(null)
+    guardarPermisos.reset()
+    reactivar.reset()
+  }
+
+  function guardar(u: UsuarioListado, permisos: string[]) {
+    guardarPermisos.mutate(
+      { ...datosDelUsuario(u), permisos, id: u.id },
+      {
+        onSuccess: (r) => {
+          setBorrador(null)
+          setAviso(`Se guardaron los permisos de ${r.apellido}, ${r.nombre}.`)
+        },
+      },
+    )
+  }
+
+  function listado() {
     if (usuarios.isPending) return <LoadingState mensaje="Cargando usuarios…" className="py-10" />
-    if (usuarios.isError) return <ErrorState error={usuarios.error} onRetry={() => void usuarios.refetch()} reintentando={usuarios.isFetching} className="m-6" />
-    if (!usuarios.data.length) return <EmptyState icon="person_search" titulo="No hay usuarios con esos filtros" className="m-6" />
+    if (usuarios.isError) return <ErrorState error={usuarios.error} onRetry={() => void usuarios.refetch()} reintentando={usuarios.isFetching} className="m-4" />
+    if (!lista.length) return <EmptyState icon="person_search" titulo="No hay usuarios con esos filtros" className="m-4" />
     return (
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-225 text-left text-sm">
-          <thead className="bg-slate-50 text-xs font-semibold tracking-wide text-slate-500 uppercase dark:bg-slate-800/60 dark:text-slate-400">
-            <tr>
-              <th className="px-4 py-3">Legajo</th>
-              <th className="px-4 py-3">Usuario</th>
-              <th className="px-4 py-3">Oficina</th>
-              <th className="px-4 py-3">Rol</th>
-              <th className="px-4 py-3">Estado</th>
-              <th className="px-4 py-3">Último acceso</th>
-              <th className="px-4 py-3 text-right">Acciones</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
-            {usuarios.data.map((u) => (
-              <tr key={u.id} className={cn('hover:bg-slate-50 dark:hover:bg-slate-800/40', !u.activo && 'text-slate-400')}>
-                <td className="px-4 py-3 font-mono text-xs font-semibold">{u.legajo}</td>
-                <td className="px-4 py-3">
-                  <span className="font-medium">
-                    {u.apellido}, {u.nombre}
-                  </span>
-                  <span className="block text-xs text-slate-500 dark:text-slate-400">{u.email}</span>
-                  {!u.activo && u.bajaMotivo && <span className="block text-xs text-slate-400">Baja: {u.bajaMotivo}</span>}
-                </td>
-                <td className="px-4 py-3">
-                  {u.oficina?.nombre ?? '—'}
-                  {u.distrito && <span className="block text-xs text-slate-500 dark:text-slate-400">{u.distrito.nombre}</span>}
-                </td>
-                <td className="px-4 py-3">
-                  {u.esAdministrador && <Etiqueta tono="azul">Administrador</Etiqueta>} {u.rol?.nombre ?? (u.esAdministrador ? '' : '—')}
-                  {!u.esAdministrador && !u.esSistema && (
-                    <span className="block text-xs text-slate-500 dark:text-slate-400">
-                      {u.permisos.length} permiso{u.permisos.length === 1 ? '' : 's'}
-                    </span>
-                  )}
-                </td>
-                <td className="px-4 py-3">
-                  <Estado u={u} />
-                </td>
-                <td className="px-4 py-3 whitespace-nowrap">{u.ultimoAcceso ? formatearFecha(u.ultimoAcceso) : 'Nunca'}</td>
-                <td className="px-4 py-3">
-                  {u.esSistema ? (
-                    <span className="block text-right text-xs text-slate-400" title="Firma los procesos automáticos">
-                      Usuario del sistema
-                    </span>
-                  ) : (
-                    <div className="flex justify-end gap-1">
-                      {u.activo && (
-                        <>
-                          <Button size="sm" variant="ghost" iconLeft="edit" onClick={() => setEditando(u)} title="Editar">
-                            Editar
-                          </Button>
-                          <Button size="sm" variant="ghost" iconLeft="key" onClick={() => setParaRestablecer(u)} title="Restablecer contraseña">
-                            Clave
-                          </Button>
-                          {u.id !== yo?.id && (
-                            <Button size="sm" variant="ghost" iconLeft="person_off" onClick={() => (setMotivo(''), setParaBaja(u))} title="Dar de baja">
-                              Baja
-                            </Button>
-                          )}
-                        </>
-                      )}
-                      {!u.activo && (
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          iconLeft="restart_alt"
-                          loading={reactivar.isPending && reactivar.variables === u.id}
-                          onClick={() => reactivar.mutate(u.id, { onSuccess: () => setAviso(`${u.apellido}, ${u.nombre} fue reactivado.`) })}
-                        >
-                          Reactivar
-                        </Button>
-                      )}
-                    </div>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <ul className="max-h-[38rem] divide-y divide-slate-200 overflow-y-auto dark:divide-slate-700">
+        {lista.map((u) => (
+          <li key={u.id}>
+            <button
+              type="button"
+              onClick={() => elegir(u)}
+              aria-current={u.id === elegidoId}
+              className={cn(
+                'flex w-full items-start justify-between gap-3 px-4 py-3 text-left text-sm',
+                u.id === elegidoId ? 'bg-primary/10' : 'hover:bg-slate-50 dark:hover:bg-slate-800/40',
+                !u.activo && 'text-slate-400',
+              )}
+            >
+              <span className="min-w-0">
+                <span className="block truncate font-medium">
+                  {u.apellido}, {u.nombre}
+                </span>
+                <span className="block truncate text-xs text-slate-500 dark:text-slate-400">
+                  <span className="font-mono">{u.legajo}</span> · {u.esAdministrador ? 'Administrador' : (u.oficina?.nombre ?? 'Sin oficina')}
+                  {u.rol && !u.esAdministrador ? ` · ${u.rol.nombre}` : ''}
+                </span>
+              </span>
+              <Estado u={u} />
+            </button>
+          </li>
+        ))}
+      </ul>
     )
   }
 
   return (
     <>
-      <PageHeader title="Usuarios" description="Cada usuario entra solo a su oficina y hace lo que tiene marcado en sus permisos (Editar). El rol precarga una plantilla." />
+      <PageHeader
+        title="Usuarios"
+        description="Elija un usuario para ver sus datos y sus permisos. Cada usuario entra solo a su oficina y hace lo que tiene asignado; el rol carga una plantilla de permisos."
+      />
 
-      <div className="flex flex-col gap-6">
+      {aviso && (
+        <Alert tone="info" className="mb-4">
+          <span className="flex items-center justify-between gap-3">
+            {aviso}
+            <button type="button" onClick={() => setAviso(null)} aria-label="Cerrar aviso">
+              <Icon name="close" className="text-lg!" />
+            </button>
+          </span>
+        </Alert>
+      )}
+
+      <div className="grid items-start gap-6 lg:grid-cols-[22rem_1fr]">
         <Card>
-          <div className="flex flex-col gap-4 p-6 md:flex-row md:items-center">
-            <div className="flex-1">
-              <Input icon="search" placeholder="Legajo, apellido, nombre o email…" value={texto} onChange={(e) => setTexto(e.target.value)} aria-label="Buscar usuario" />
+          <div className="flex flex-col gap-3 border-b border-slate-200 p-4 dark:border-slate-700">
+            <Input icon="search" placeholder="Legajo, apellido, nombre o email…" value={texto} onChange={(e) => setTexto(e.target.value)} aria-label="Buscar usuario" />
+            <div className="grid grid-cols-2 gap-3">
+              <Select
+                aria-label="Oficina"
+                placeholder="Todas las oficinas"
+                options={[...(matriz.data?.oficinas ?? []).map((o) => ({ value: o.codigo, label: o.nombre })), { value: SIN_OFICINA, label: 'Sin oficina' }]}
+                value={oficina}
+                onChange={(e) => setOficina(e.target.value)}
+              />
+              <Select
+                aria-label="Estado"
+                options={[
+                  { value: 'activos', label: 'Activos' },
+                  { value: 'baja', label: 'De baja' },
+                  { value: 'todos', label: 'Todos' },
+                ]}
+                value={f.estado ?? 'activos'}
+                onChange={(e) => setF((x) => ({ ...x, estado: e.target.value as FiltrosUsuarios['estado'] }))}
+              />
             </div>
-            <Select
-              aria-label="Oficina"
-              placeholder="Todas las oficinas"
-              options={(matriz.data?.oficinas ?? []).map((o) => ({ value: o.codigo, label: o.nombre }))}
-              value={f.oficina ?? ''}
-              onChange={(e) => setF((x) => ({ ...x, oficina: e.target.value || undefined }))}
-            />
-            <Select
-              aria-label="Estado"
-              options={[
-                { value: 'activos', label: 'Activos' },
-                { value: 'baja', label: 'De baja' },
-                { value: 'todos', label: 'Todos' },
-              ]}
-              value={f.estado ?? 'activos'}
-              onChange={(e) => setF((x) => ({ ...x, estado: e.target.value as FiltrosUsuarios['estado'] }))}
-            />
-            <Button iconLeft="person_add" onClick={() => setEditando('nuevo')} disabled={!matriz.data}>
+            <Button iconLeft="person_add" onClick={() => descartarCambios() && setEditando('nuevo')} disabled={!matriz.data}>
               Nuevo usuario
             </Button>
           </div>
+          {listado()}
         </Card>
 
-        {aviso && (
-          <Alert tone="info">
-            <span className="flex items-center justify-between gap-3">
-              {aviso}
-              <button type="button" onClick={() => setAviso(null)} aria-label="Cerrar aviso">
-                <Icon name="close" className="text-lg!" />
-              </button>
-            </span>
-          </Alert>
+        {elegidoId && consultaElegido.isPending ? (
+          <LoadingState mensaje="Cargando el usuario…" />
+        ) : elegidoId && consultaElegido.isError ? (
+          <ErrorState error={consultaElegido.error} onRetry={() => void consultaElegido.refetch()} reintentando={consultaElegido.isFetching} />
+        ) : !elegido ? (
+          <EmptyState icon="manage_accounts" titulo="Elija un usuario" descripcion="A la izquierda está el listado: al elegir uno se ven sus datos y sus permisos para asignarlos o quitarlos." />
+        ) : (
+          <div className="flex flex-col gap-6">
+            <FichaUsuario
+              u={elegido}
+              esYo={elegido.id === yo?.id}
+              reactivando={reactivar.isPending}
+              errorReactivar={reactivar.error}
+              onEditar={() => descartarCambios() && (setBorrador(null), setEditando(elegido))}
+              onClave={() => (restablecer.reset(), setParaRestablecer(elegido))}
+              onBaja={() => (baja.reset(), setMotivo(''), setParaBaja(elegido))}
+              onReactivar={() => reactivar.mutate(elegido.id, { onSuccess: (u) => setAviso(`${u.apellido}, ${u.nombre} fue reactivado.`) })}
+            />
+            {matriz.isError ? (
+              <ErrorState error={matriz.error} titulo="No se pudieron cargar los permisos" onRetry={() => void matriz.refetch()} reintentando={matriz.isFetching} />
+            ) : !matriz.data ? (
+              <LoadingState mensaje="Cargando permisos…" />
+            ) : (
+              <PermisosUsuario
+                // Al cambiar de usuario, las listas arrancan sin nada elegido.
+                key={elegido.id}
+                u={elegido}
+                matriz={matriz.data}
+                asignados={borrador ?? elegido.permisos}
+                hayCambios={hayCambios}
+                guardando={guardarPermisos.isPending}
+                error={guardarPermisos.error}
+                onCambiar={setBorrador}
+                onDescartar={() => (setBorrador(null), guardarPermisos.reset())}
+                onGuardar={(permisos) => guardar(elegido, permisos)}
+              />
+            )}
+          </div>
         )}
-        {errorAccion && <Alert>{mensajeDeError(errorAccion)}</Alert>}
-
-        <Card>{tabla()}</Card>
       </div>
 
       {editando && matriz.data && (
@@ -237,10 +287,13 @@ export default function UsuariosPage() {
           onCerrar={() => setEditando(null)}
           onGuardar={async (datos) => {
             if (editando === 'nuevo') {
-              setClave(await crear.mutateAsync(datos))
+              const r = await crear.mutateAsync(datos)
+              setClave(r)
+              setElegidoId(r.usuario.id)
+              setBorrador(null)
             } else {
               const u = await actualizar.mutateAsync({ ...datos, id: editando.id })
-              setAviso(`Se guardaron los cambios de ${u.apellido}, ${u.nombre}.`)
+              setAviso(`Se guardaron los datos de ${u.apellido}, ${u.nombre}.`)
             }
             setEditando(null)
           }}
@@ -266,7 +319,9 @@ export default function UsuariosPage() {
             },
           })
         }
-      />
+      >
+        {restablecer.error && <Alert className="mt-3">{mensajeDeError(restablecer.error)}</Alert>}
+      </ConfirmDialog>
 
       <ConfirmDialog
         open={!!paraBaja}
@@ -276,6 +331,7 @@ export default function UsuariosPage() {
         confirmLabel="Dar de baja"
         cancelLabel="Cancelar"
         loading={baja.isPending}
+        confirmDisabled={motivo.trim().length < 3}
         onCancel={() => setParaBaja(null)}
         onConfirm={() => {
           if (!paraBaja || motivo.trim().length < 3) return
@@ -298,9 +354,147 @@ export default function UsuariosPage() {
             onChange={(e) => setMotivo(e.target.value)}
             placeholder="Ej: dejó de trabajar en la DRH"
           />
-          {motivo.trim().length < 3 && <span className="text-xs font-normal text-slate-500">Obligatorio.</span>}
+          {motivo.trim().length < 3 && <span className="text-xs font-normal text-slate-500">Obligatorio (al menos 3 letras).</span>}
         </label>
+        {baja.error && <Alert className="mt-3">{mensajeDeError(baja.error)}</Alert>}
       </ConfirmDialog>
     </>
+  )
+}
+
+interface FichaProps {
+  u: UsuarioListado
+  esYo: boolean
+  reactivando: boolean
+  errorReactivar: Error | null
+  onEditar: () => void
+  onClave: () => void
+  onBaja: () => void
+  onReactivar: () => void
+}
+
+/** Los datos del usuario elegido y sus acciones (editar datos, contraseña, baja o reactivar). */
+function FichaUsuario({ u, esYo, reactivando, errorReactivar, onEditar, onClave, onBaja, onReactivar }: FichaProps) {
+  const dato = (titulo: string, valor: string) => (
+    <div>
+      <dt className="text-xs font-semibold text-slate-500 dark:text-slate-400">{titulo}</dt>
+      <dd className="mt-0.5 text-sm">{valor}</dd>
+    </div>
+  )
+  return (
+    <Card>
+      <div className="flex flex-col gap-5 p-6">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <h2 className="flex flex-wrap items-center gap-2 text-lg font-bold">
+              {u.apellido}, {u.nombre} <Estado u={u} />
+              {u.esAdministrador && !u.esSistema && <Etiqueta tono="azul">Administrador</Etiqueta>}
+            </h2>
+            <p className="text-sm text-slate-500 dark:text-slate-400">
+              <span className="font-mono">{u.legajo}</span> · {u.email}
+            </p>
+          </div>
+          {u.esSistema ? (
+            <span className="text-xs text-slate-400">Usuario del sistema: firma los procesos automáticos.</span>
+          ) : u.activo ? (
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" variant="secondary" iconLeft="edit" onClick={onEditar}>
+                Editar datos
+              </Button>
+              <Button size="sm" variant="ghost" iconLeft="key" onClick={onClave}>
+                Restablecer contraseña
+              </Button>
+              {!esYo && (
+                <Button size="sm" variant="ghost" iconLeft="person_off" onClick={onBaja}>
+                  Dar de baja
+                </Button>
+              )}
+            </div>
+          ) : (
+            <Button size="sm" variant="secondary" iconLeft="restart_alt" loading={reactivando} onClick={onReactivar}>
+              Reactivar
+            </Button>
+          )}
+        </div>
+
+        <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {dato('Oficina', u.oficina?.nombre ?? 'Sin oficina')}
+          {dato('Rol', u.rol?.nombre ?? '—')}
+          {u.distrito && dato('Distrito que atiende', u.distrito.nombre)}
+          {dato('Último acceso', u.ultimoAcceso ? fechaHora(u.ultimoAcceso) : 'Nunca')}
+          {u.bloqueadoHasta && dato('Bloqueado hasta', fechaHora(u.bloqueadoHasta))}
+          {!u.activo && u.bajaEn && dato('Dado de baja', `${fechaHora(u.bajaEn)}${u.bajaMotivo ? ` · ${u.bajaMotivo}` : ''}`)}
+        </dl>
+
+        {errorReactivar && <Alert>{mensajeDeError(errorReactivar)}</Alert>}
+      </div>
+    </Card>
+  )
+}
+
+interface PermisosProps {
+  u: UsuarioListado
+  matriz: MatrizPermisos
+  asignados: string[]
+  hayCambios: boolean
+  guardando: boolean
+  error: Error | null
+  onCambiar: (permisos: string[]) => void
+  onDescartar: () => void
+  onGuardar: (permisos: string[]) => void
+}
+
+/** Los permisos del elegido: las dos listas, cargar la plantilla del rol y guardar. */
+function PermisosUsuario({ u, matriz, asignados, hayCambios, guardando, error, onCambiar, onDescartar, onGuardar }: PermisosProps) {
+  if (u.esSistema) return null
+  if (u.esAdministrador) {
+    return <EmptyState icon="admin_panel_settings" titulo="Administrador" descripcion="Puede todo en todas las oficinas: no lleva permisos uno por uno." />
+  }
+  if (!u.oficina) {
+    return <EmptyState icon="domain_disabled" titulo="Sin oficina" descripcion="Asígnele una oficina y un rol con «Editar datos» para poder darle permisos." />
+  }
+
+  const disponibles = permisosDeOficina(matriz, u.oficina.codigo)
+  // Solo se guardan los de su oficina (y los generales): el backend rechaza los de otra.
+  const validos = asignados.filter((c) => disponibles.some((p) => p.codigo === c))
+  const plantilla = plantillaDe(matriz, u.oficina.codigo, u.rol?.codigo)
+  const igualAPlantilla = mismosPermisos(validos, plantilla)
+
+  return (
+    <Card>
+      <div className="flex flex-col gap-4 p-6">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h3 className="text-base font-bold">Permisos</h3>
+            <p className="text-sm text-slate-500 dark:text-slate-400">
+              {u.activo
+                ? 'Elija uno o varios y páselos con las flechas (doble clic pasa uno). Consultar expedientes no requiere permisos.'
+                : 'Usuario de baja: reactívelo para cambiar sus permisos.'}
+            </p>
+          </div>
+          {u.activo && u.rol && (
+            <Button size="sm" variant="ghost" iconLeft="restart_alt" disabled={igualAPlantilla || guardando} onClick={() => onCambiar(plantilla)}>
+              {igualAPlantilla ? `Igual a la plantilla de ${u.rol.nombre}` : `Cargar la plantilla de ${u.rol.nombre}`}
+            </Button>
+          )}
+        </div>
+
+        <ListaDoblePermisos disponibles={disponibles} asignados={validos} onCambiar={onCambiar} oficina={u.oficina.nombre} deshabilitado={!u.activo || guardando} />
+
+        {error && <Alert>{mensajeDeError(error)}</Alert>}
+
+        {u.activo && (
+          <div className="flex flex-wrap items-center justify-end gap-3 border-t border-slate-200 pt-4 dark:border-slate-700">
+            {hayCambios && <span className="mr-auto text-sm font-semibold text-amber-700 dark:text-amber-300">Hay cambios sin guardar.</span>}
+            <Button variant="ghost" disabled={!hayCambios || guardando} onClick={onDescartar}>
+              Descartar
+            </Button>
+            <Button iconRight="check" loading={guardando} disabled={!hayCambios || guardando} onClick={() => onGuardar(validos)}>
+              Guardar permisos
+            </Button>
+          </div>
+        )}
+      </div>
+    </Card>
   )
 }
