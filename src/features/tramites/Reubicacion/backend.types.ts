@@ -48,6 +48,28 @@ export interface PoligonoReubicacion {
   carga?: CargaPoligono | null
 }
 
+/** Qué trámite generó una versión del polígono de la concesión. */
+export type OrigenPoligono = 'ALTA' | 'AMPLIACION' | 'REDUCCION' | 'REUBICACION' | 'SUBDIVISION' | 'MIGRACION'
+
+/** GET /tramites/reubicacion/:id/poligono/historial: una versión del polígono de la concesión (la vigente primero). */
+export interface VersionPoligono {
+  id: string
+  vigente: boolean
+  /** AAAA-MM-DD. */
+  desde: string | null
+  /** AAAA-MM-DD; null en la vigente. */
+  hasta: string | null
+  origen: OrigenPoligono
+  publicacion: string
+  superficieHa: number
+  perimetroM: number
+  /** Nombre del KML con que se cargó (null si no vino de un archivo). */
+  archivo: string | null
+  /** «123/332-2024»; null en los polígonos migrados. */
+  expediente: string | null
+  geojson: PoligonoReubicacion['geojson']
+}
+
 /** GET /tramites/reubicacion/:id (y lo que devuelve cada acción). */
 export interface ReubicacionBackend {
   expediente: ResumenExpediente

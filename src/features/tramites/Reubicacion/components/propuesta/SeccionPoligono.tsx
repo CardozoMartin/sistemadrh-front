@@ -14,6 +14,7 @@ import { anilloAGeoJson, anilloExterior, ladoDeAnillo, ladoDeForm, ladoDePoligon
 import { useGuardarPoligonoReubicacion } from '../../hooks'
 import { ListaAvisos } from '../Avisos'
 import { ComparacionLugar } from '../ComparacionReubicacion'
+import { HistorialPoligono } from '../HistorialPoligono'
 import { EncabezadoSeccion } from './EncabezadoSeccion'
 
 // El editor (Leaflet) se carga recién cuando se ajusta.
@@ -198,6 +199,7 @@ export function SeccionPoligono({ datos }: { datos: ReubicacionBackend }) {
             ) : (
               propuesta.poligono && <ComparacionLugar vigente={ladoVigente} propuesto={ladoDePoligono(propuesta.poligono)} />
             ))}
+          {!editando && <HistorialPoligono expedienteId={datos.expediente.id} numeroExpediente={datos.expediente.numero} propuesta={propuesta.poligono} />}
           <ListaAvisos titulo="Revise antes de enviar" avisos={reubicacion.avisos} />
         </div>
       </Card>

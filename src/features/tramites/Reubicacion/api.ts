@@ -9,7 +9,7 @@ import { expedienteApi } from '../shared/circuito/expediente'
 import type { Dictamen, OficinaDictamen } from '../shared/circuito/PanelDictamen'
 import type { VerificacionDeuda } from '../shared/circuito/recaudacion'
 import { OPCIONES_MULTIPART, resolucionAFormData, type CargaResolucion } from '../shared/circuito/resolucion'
-import type { DocumentoChecklist, MotivoReubicacion, ReubicacionBackend, ReubicacionConAvisosArchivo, ReubicacionEnLista } from './backend.types'
+import type { DocumentoChecklist, MotivoReubicacion, ReubicacionBackend, ReubicacionConAvisosArchivo, ReubicacionEnLista, VersionPoligono } from './backend.types'
 
 const REUBICACION = '/tramites/reubicacion'
 
@@ -70,6 +70,8 @@ export const reubicacionApi = {
   /** Reubicaciones en trámite (con `todos`, también las terminadas). */
   listar: (todos = false) => datos(backend.get<ReubicacionEnLista[]>(REUBICACION, { params: todos ? { todos: true } : undefined })),
   obtener: (expedienteId: string) => datos(backend.get<ReubicacionBackend>(`${REUBICACION}/${expedienteId}`)),
+  /** Todas las versiones que tuvo el polígono de la concesión (la vigente primero). */
+  historialPoligono: (expedienteId: string) => datos(backend.get<VersionPoligono[]>(`${REUBICACION}/${expedienteId}/poligono/historial`)),
 
   // --- Catastro --------------------------------------------------------------------
   iniciar: (dto: IniciarReubicacionDto) => datos(backend.post<ReubicacionBackend>(REUBICACION, dto)),

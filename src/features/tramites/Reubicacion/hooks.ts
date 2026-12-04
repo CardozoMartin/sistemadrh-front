@@ -14,6 +14,7 @@ export const reubicacionKeys = {
   /** Cuelgan de la reubicación: se refrescan con cada acción del circuito sobre ella. */
   recaudacion: (id: string) => [...reubicacionKeys.reubicacion(id), 'recaudacion'] as const,
   avisoDeuda: (id: string) => [...reubicacionKeys.reubicacion(id), 'aviso-deuda'] as const,
+  historialPoligono: (id: string) => [...reubicacionKeys.reubicacion(id), 'historial-poligono'] as const,
 }
 
 // --- Consultas -----------------------------------------------------------------
@@ -29,6 +30,11 @@ export function useReubicacionesEnCurso() {
 
 export function useReubicacion(id: string | undefined) {
   return useQuery({ queryKey: reubicacionKeys.reubicacion(id ?? ''), queryFn: () => reubicacionApi.obtener(id!), enabled: !!id })
+}
+
+/** Las versiones del polígono de la concesión: se piden recién al abrir el historial. */
+export function useHistorialPoligonoReubicacion(id: string, habilitado: boolean) {
+  return useQuery({ queryKey: reubicacionKeys.historialPoligono(id), queryFn: () => reubicacionApi.historialPoligono(id), enabled: habilitado })
 }
 
 /** Concesiones de los titulares y si tienen deuda. Cuelga de la reubicación: se refresca con cada acción. */
