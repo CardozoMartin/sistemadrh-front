@@ -1,7 +1,11 @@
+import { MapasComparados } from '@/components/map/MapasComparados'
+import { HistorialPoligono } from '@/features/concesiones/components/HistorialPoligono'
+import { versionEnTramite } from '@/features/concesiones/poligonos'
 import { cn } from '@/lib/cn'
 import { hectareas, litrosPorSegundo } from '../../shared/formato'
-import type { ModificacionBackend } from '../backend.types'
-import { ComparacionLadoALado } from './ComparacionPlanoMap'
+import { modificacionApi } from '../api'
+import { NOMBRE_TIPO, type ModificacionBackend } from '../backend.types'
+import { modificacionKeys } from '../hooks'
 
 const num = (n: number) => n.toLocaleString('es-AR', { maximumFractionDigits: 2 })
 
@@ -47,12 +51,15 @@ export function SuperficieResumen({ datos, conMapa = true }: { datos: Modificaci
       </div>
 
       {conMapa && (
-        <ComparacionLadoALado
-          actual={m.poligonoActual?.geojson ?? null}
-          propuesto={plano?.geojson ?? null}
-          numeroConcesion={m.concesion.numero}
-          tituloActual={`Superficie actual · ${hectareas(superficie.actualHa)}`}
-          tituloPropuesto={
+        <MapasComparados
+          antes={m.poligonoActual?.geojson ?? null}
+          despues={plano?.geojson ?? null}
+          etiquetaAntes="Superficie actual"
+          etiquetaDespues="Nueva superficie"
+          sinAntes="La concesión no tiene polígono vigente"
+          sinDespues="Todavía no se cargó el plano de la nueva superficie"
+          pieAntes={`Superficie actual · ${hectareas(superficie.actualHa)}`}
+          pieDespues={
             <>
               Nueva superficie
               {superficie.nuevaHa !== null && ` · ${hectareas(superficie.nuevaHa)}`}
@@ -63,6 +70,20 @@ export function SuperficieResumen({ datos, conMapa = true }: { datos: Modificaci
                 </span>
               )}
             </>
+          }
+          className="h-96"
+        />
+      )}
+      {conMapa && (
+        <HistorialPoligono
+          clave={modificacionKeys.historialPoligono(datos.expediente.id)}
+          cargar={() => modificacionApi.historialPoligono(datos.expediente.id)}
+          enTramite={
+            plano &&
+            versionEnTramite(
+              { geojson: plano.geojson, superficieHa: plano.superficieHa, perimetroM: plano.perimetroM, archivo: plano.archivo.nombre },
+              { origen: m.tipo, expediente: datos.expediente.numero, titulo: `Esta ${NOMBRE_TIPO[m.tipo].toLowerCase()}`, aviso: `En trámite: rige al cerrar la ${NOMBRE_TIPO[m.tipo].toLowerCase()}` },
+            )
           }
         />
       )}

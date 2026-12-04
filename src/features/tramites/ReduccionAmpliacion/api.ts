@@ -3,6 +3,7 @@
 // (concesión vigente, sin otro trámite en curso, checklist, el plano con PostGIS…) y devuelve el
 // mensaje listo para mostrar. Las oficinas (Recaudación…Secretaría) usan los paneles comunes de
 // shared/circuito con estos endpoints.
+import type { VersionPoligono } from '@/features/concesiones/poligonos'
 import { backend } from '@/services/api/backend'
 import type { titularesADto } from '../AltaDeConcesion/adaptadores'
 import type { DocumentoChecklist } from '../shared/checklist'
@@ -48,6 +49,8 @@ export const modificacionApi = {
     return datos(backend.put<ModificacionConAvisos>(de(expedienteId, '/superficie'), form, OPCIONES_MULTIPART))
   },
   /** El plano tal como se presentó (para descargarlo). */
+  /** Todas las versiones que tuvo el polígono de la concesión (la vigente primero), con quién las cargó y la resolución. */
+  historialPoligono: (expedienteId: string) => datos(backend.get<VersionPoligono[]>(de(expedienteId, '/poligono/historial'))),
   archivoPlano: (expedienteId: string) => datos(backend.get<Blob>(de(expedienteId, '/superficie/archivo'), { responseType: 'blob' })),
   /** Optativo: nuevos titulares (mismo cuerpo que el alta) / quitarlos. */
   guardarTitulares: (expedienteId: string, dto: ReturnType<typeof titularesADto>) => datos(backend.put<ModificacionBackend>(de(expedienteId, '/titulares'), dto)),

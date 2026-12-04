@@ -3,13 +3,14 @@
 //
 // El backend valida todo (concesión vigente, sin otro trámite en curso, número de expediente
 // libre, checklist, motivo, KML, árbol de suministro, etapa y expediente tomado) y devuelve el mensaje listo.
+import type { VersionPoligono } from '@/features/concesiones/poligonos'
 import { backend } from '@/services/api/backend'
 import type { AntecedentesDeuda, BorradorAvisoDeuda, NotificarDeudaDto, ResultadoAvisoDeuda } from '../shared/circuito/deuda.types'
 import { expedienteApi } from '../shared/circuito/expediente'
 import type { Dictamen, OficinaDictamen } from '../shared/circuito/PanelDictamen'
 import type { VerificacionDeuda } from '../shared/circuito/recaudacion'
 import { OPCIONES_MULTIPART, resolucionAFormData, type CargaResolucion } from '../shared/circuito/resolucion'
-import type { DocumentoChecklist, MotivoReubicacion, ReubicacionBackend, ReubicacionConAvisosArchivo, ReubicacionEnLista, VersionPoligono } from './backend.types'
+import type { DocumentoChecklist, MotivoReubicacion, ReubicacionBackend, ReubicacionConAvisosArchivo, ReubicacionEnLista } from './backend.types'
 
 const REUBICACION = '/tramites/reubicacion'
 
