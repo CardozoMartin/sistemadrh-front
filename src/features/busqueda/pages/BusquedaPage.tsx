@@ -5,12 +5,17 @@ import { Input, Select } from '@/components/form'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { PageHeader } from '@/components/ui/PageHeader'
+import { Icon } from '@/components/ui/Icon'
 import { Spinner } from '@/components/ui/Spinner'
 import { CLASE_COLOR_ESTADO, formatearFecha } from '@/config/expedientes'
+import { ROUTES } from '@/config/routes'
+import { useSesion } from '@/features/auth/context'
+import { admiteCorreccionEn } from '@/features/tramites/AltaDeConcesion/correccion'
 import { useDominio } from '@/hooks/useDominio'
 import { cn } from '@/lib/cn'
 import type { ColorEstado } from '@/types/domain'
 import { POR_PAGINA, rutaVerExpediente, useBuscarExpedientes, type ExpedienteEncontrado, type FiltrosExpedientes } from '../api'
+import { CargarPadronModal } from '../components/CargarPadronModal'
 
 function Campo({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -36,13 +41,25 @@ function EtiquetaEstado({ e }: { e: ExpedienteEncontrado }) {
   return <span className={cn('inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap', clase)}>{e.estadoNombre}</span>
 }
 
+/** Alta que pasó por todas las oficinas y solo espera el padrón de Rentas (el backend se lo muestra así solo a Catastro). */
+const faltaPadron = (e: ExpedienteEncontrado) => e.tipoTramite === 'ALTA_CONCESION' && e.etapa === 'ESPERA_PADRON'
+
 /**
  * Búsqueda general (backend real): expedientes de cualquier trámite, en curso o terminados, con
  * la oficina de la que vino y la que lo tiene. Para todas las oficinas. Sin filtros muestra los más recientes.
+ * Catastro ve además las altas a las que les falta el padrón de Rentas y lo carga desde acá.
  */
 export default function BusquedaPage() {
   const navigate = useNavigate()
   const d = useDominio()
+  const { usuario, puede } = useSesion()
+  // Lo que sigue es solo de Catastro (y los administradores); el backend lo controla igual.
+  const esCatastro = !!usuario && (usuario.esAdministrador || usuario.oficina?.codigo === 'catastro')
+  // Cargar el padrón de Rentas: «Cerrar altas».
+  const cargaPadron = esCatastro && puede('ALTA_CERRAR')
+  const [padronDe, setPadronDe] = useState<ExpedienteEncontrado | null>(null)
+  // Editar (corregir datos, con historial de modificaciones): «Corregir datos de altas».
+  const editable = (e: ExpedienteEncontrado) => esCatastro && puede('ALTA_CORREGIR') && e.tipoTramite === 'ALTA_CONCESION' && admiteCorreccionEn(e.etapa, e.estado)
   const [f, setF] = useState<FiltrosExpedientes>({})
   const [pagina, setPagina] = useState(1)
   const texto = useDemorado(f.texto)
@@ -106,7 +123,14 @@ export default function BusquedaPage() {
                   <td className="px-4 py-3">{e.tramiteNombre}</td>
                   <td className="px-4 py-3">
                     <EtiquetaEstado e={e} />
-                    <span className="mt-1 block text-xs text-slate-500 dark:text-slate-400">{e.etapaNombre}</span>
+                    {faltaPadron(e) ? (
+                      <span className="mt-1 flex w-fit items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-amber-700 dark:bg-amber-500/15 dark:text-amber-300">
+                        <Icon name="hourglass_top" className="text-[14px]!" />
+                        Falta cargar el padrón de Rentas
+                      </span>
+                    ) : (
+                      <span className="mt-1 block text-xs text-slate-500 dark:text-slate-400">{e.etapaNombre}</span>
+                    )}
                   </td>
                   <td className="px-4 py-3">{e.oficinaAnteriorNombre ?? <span className="text-slate-400" title="No salió todavía de la oficina que lo inició">—</span>}</td>
                   <td className="px-4 py-3">
@@ -114,15 +138,27 @@ export default function BusquedaPage() {
                     {e.ultimoPase && <span className="block text-xs text-slate-500 dark:text-slate-400">desde {formatearFecha(e.ultimoPase)}</span>}
                   </td>
                   <td className="px-4 py-3 text-right">
-                    {ruta ? (
-                      <Button size="sm" variant="secondary" iconLeft="visibility" onClick={() => navigate(ruta)}>
-                        Ver
-                      </Button>
-                    ) : (
-                      <span className="text-xs text-slate-400" title="Este trámite todavía no tiene su pantalla en el backend">
-                        Sin vista aún
-                      </span>
-                    )}
+                    <div className="flex justify-end gap-2">
+                      {cargaPadron && faltaPadron(e) && (
+                        <Button size="sm" iconLeft="receipt_long" onClick={() => setPadronDe(e)}>
+                          Cargar padrón
+                        </Button>
+                      )}
+                      {editable(e) && (
+                        <Button size="sm" variant="secondary" iconLeft="edit_note" title="Corregir los datos del alta (queda en la tabla de modificaciones)" onClick={() => navigate(ROUTES.tramites.altaConcesion.correccion(e.id))}>
+                          Editar
+                        </Button>
+                      )}
+                      {ruta ? (
+                        <Button size="sm" variant="secondary" iconLeft="visibility" onClick={() => navigate(ruta)}>
+                          Ver
+                        </Button>
+                      ) : (
+                        <span className="text-xs text-slate-400" title="Este trámite todavía no tiene su pantalla en el backend">
+                          Sin vista aún
+                        </span>
+                      )}
+                    </div>
                   </td>
                 </tr>
               )
@@ -212,6 +248,8 @@ export default function BusquedaPage() {
           )}
         </Card>
       </div>
+
+      {padronDe && <CargarPadronModal key={padronDe.id} expediente={padronDe} onClose={() => setPadronDe(null)} />}
     </>
   )
 }

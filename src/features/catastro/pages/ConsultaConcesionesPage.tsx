@@ -9,6 +9,8 @@ import { PageHeader } from '@/components/ui/PageHeader'
 import { Spinner } from '@/components/ui/Spinner'
 import { CLASE_COLOR_ESTADO, formatearFecha } from '@/config/expedientes'
 import { ROUTES } from '@/config/routes'
+import { useSesion } from '@/features/auth/context'
+import { admiteCorreccionEn } from '@/features/tramites/AltaDeConcesion/correccion'
 import { cn } from '@/lib/cn'
 import type { ColorEstado } from '@/types/domain'
 import {
@@ -366,7 +368,13 @@ function Resultados({ busqueda, filtros, pagina, setPagina, conFiltros, onFicha 
 }
 
 function FilaConcesion({ c, onFicha, onExpediente }: { c: ConcesionEncontrada; onFicha: () => void; onExpediente: (ruta: string) => void }) {
+  const { puede } = useSesion()
   const rutaExpediente = c.expediente && RUTA_EXPEDIENTE[c.expediente.tipoTramite]?.(c.expediente.id)
+  // Editar: corregir los datos del alta, con «Corregir datos de altas» (queda en la tabla de modificaciones).
+  const rutaEditar =
+    c.expediente && c.expediente.tipoTramite === 'ALTA_CONCESION' && puede('ALTA_CORREGIR') && admiteCorreccionEn(c.expediente.etapa, c.expediente.estado)
+      ? ROUTES.tramites.altaConcesion.correccion(c.expediente.id)
+      : null
   const sub = 'block text-xs text-slate-500 dark:text-slate-400'
   return (
     <tr className="align-top hover:bg-slate-50 dark:hover:bg-slate-800/40">
@@ -416,6 +424,11 @@ function FilaConcesion({ c, onFicha, onExpediente }: { c: ConcesionEncontrada; o
           <Button size="sm" variant="secondary" iconLeft="info" onClick={onFicha}>
             Ficha
           </Button>
+          {rutaEditar && (
+            <Button size="sm" variant="secondary" iconLeft="edit_note" title="Corregir los datos del alta (queda en la tabla de modificaciones)" onClick={() => onExpediente(rutaEditar)}>
+              Editar
+            </Button>
+          )}
           {rutaExpediente && (
             <Button size="sm" variant="ghost" iconLeft="folder_open" onClick={() => onExpediente(rutaExpediente)}>
               Expediente

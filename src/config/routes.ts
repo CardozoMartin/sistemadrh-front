@@ -32,6 +32,8 @@ export const ROUTES = {
       circuito: (expedienteId: string) => `/tramites/alta-concesion/circuito/${expedienteId}`,
       /** Corrección de errores materiales (datos mal escritos, KML mal cargado), con permiso y motivo. */
       correccion: (expedienteId: string) => `/tramites/alta-concesion/${expedienteId}/correccion`,
+      /** Historial, auditoría o modificaciones del alta, cada uno en su pantalla. */
+      registro: (expedienteId: string, vista: 'historial' | 'auditoria' | 'modificaciones') => `/tramites/alta-concesion/${expedienteId}/registro/${vista}`,
     },
     cambioTitularidad: {
       /** Búsqueda de la concesión; al elegirla se asigna el expediente. */

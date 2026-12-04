@@ -13,7 +13,7 @@ import { AvisoDeuda } from '../../shared/circuito/AvisoDeuda'
 import { BarraEtapas } from '../components/circuito/BarraEtapas'
 import { DondeEsta } from '../../shared/circuito/DondeEsta'
 import { DatosAlta } from '../components/circuito/DatosAlta'
-import { RegistroExpediente } from '../components/circuito/RegistroExpediente'
+import { AccesosRegistro } from '../components/circuito/AccesosRegistro'
 import type { AltaBackend } from '../backend.types'
 import { useAlta } from '../hooks'
 import { admiteCorreccion } from './CorreccionDatosPage'
@@ -142,8 +142,8 @@ function ExpedienteAlta({ consulta }: { consulta: boolean }) {
             <DatosDelExpediente alta={a} plegado={!consulta && ['RECAUDACION', 'DISTRITO', 'JURIDICO'].includes(a.circuito.etapa)} />
           </div>
 
-          {/* Historial y auditoría a pedido: no ocupan la pantalla hasta que se abren. */}
-          <RegistroExpediente expedienteId={a.id} />
+          {/* Historial, auditoría y modificaciones: cada uno en su pantalla, para no cargar el expediente. */}
+          <AccesosRegistro expedienteId={a.id} />
         </div>
       </div>
     </>

@@ -25,6 +25,7 @@ import { seccionModificada } from '../components/secciones/cambios'
 import { SeccionSuministro } from '../components/secciones/SeccionSuministro'
 import { useAccionAlta, useAlta } from '../hooks'
 import { crearPreCargaSchema, type PreCargaForm } from '../schemas'
+import { admiteCorreccionEn, ETAPAS_SIN_CORRECCION } from '../correccion'
 
 const TITULO = 'Corrección de datos del alta'
 
@@ -34,12 +35,8 @@ const TITULO = 'Corrección de datos del alta'
  */
 const SECCIONES = SECCIONES_CON_COMPONENTE.filter((s) => s.key !== 'usos')
 
-/** Mientras está en carga o en corrección se edita desde la carga de datos; anulado, rechazado o archivado no se corrige. */
-const ETAPAS_SIN_CORRECCION = ['CARGA', 'CORRECCION']
-const ESTADOS_SIN_CORRECCION = ['ANULADO', 'RECHAZADO', 'ARCHIVADO']
-
 /** Si el alta admite corrección (lo mismo que valida el backend). */
-export const admiteCorreccion = (a: AltaBackend) => !ETAPAS_SIN_CORRECCION.includes(a.circuito.etapa) && !ESTADOS_SIN_CORRECCION.includes(a.circuito.estado)
+export const admiteCorreccion = (a: AltaBackend) => admiteCorreccionEn(a.circuito.etapa, a.circuito.estado)
 
 /** Guarda la corrección de una sección con el PUT que le corresponde. */
 function corregirSeccion(id: string, clave: InfoSeccion['key'], v: PreCargaForm, motivo: string): Promise<AltaBackend & { avisos?: string[] }> {

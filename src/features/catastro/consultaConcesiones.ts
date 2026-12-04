@@ -67,7 +67,8 @@ export interface ConcesionEncontrada {
   origen: string
   fechaOtorgamiento: string | null
   situacionLegal: string | null
-  expediente: { id: string; numero: string; tipoTramite: string } | null
+  /** Estado y etapa del expediente: para saber si se puede editar (corregir) desde la consulta. */
+  expediente: { id: string; numero: string; tipoTramite: string; estado: string; etapa: string } | null
   resolucion: string | null
   titular: string | null
   documento: string | null

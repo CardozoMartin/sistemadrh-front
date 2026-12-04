@@ -32,6 +32,8 @@ export const altaDeConcesionRoute: RouteObject = {
       ),
       children: [{ path: ':expedienteId/correccion', handle: { crumb: 'Corrección de datos' }, lazy: lazyPage(() => import('./pages/CorreccionDatosPage')) }],
     },
+    // Historial, auditoría o modificaciones, cada uno en su pantalla (las modificaciones, solo Catastro).
+    { path: ':expedienteId/registro/:vista', handle: { crumb: 'Registro del expediente' }, lazy: lazyPage(() => import('./pages/RegistroAltaPage')) },
     // Circuito en el backend real: dónde está, qué hace cada oficina e historial.
     {
       path: 'circuito/:expedienteId',
