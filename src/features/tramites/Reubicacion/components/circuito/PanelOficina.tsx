@@ -118,6 +118,12 @@ const PANELES: Record<string, Panel> = {
     accion: 'cerrar la reubicación',
     contenido: (d, onTerminado) => <CierreReubicacion datos={d} onTerminado={onTerminado} />,
   },
+  CARGA: {
+    titulo: 'Catastro · Carga de la propuesta',
+    icono: 'edit_location_alt',
+    accion: 'cargar la propuesta',
+    contenido: (d) => <CargaCatastro datos={d} />,
+  },
   CORRECCION: {
     titulo: 'Catastro · Corrección de lo observado',
     icono: 'rate_review',
@@ -207,6 +213,21 @@ function DictamenJuridico({ datos, onTerminado }: { datos: ReubicacionBackend; o
 }
 
 /** Catastro: lo que observó Jurídico y el acceso a la propuesta para corregirla y reenviarla. */
+/** La carga se hace en la pantalla de la propuesta (polígono y forma de servicio); desde ahí se envía. */
+function CargaCatastro({ datos }: { datos: ReubicacionBackend }) {
+  const navigate = useNavigate()
+  return (
+    <div className="flex flex-col items-start gap-4">
+      <p className="text-sm text-slate-600 dark:text-slate-300">
+        El nuevo lugar al que llega el agua y la forma de servicio se cargan en la propuesta. Cuando esté completa, se envía desde ahí a Recaudación.
+      </p>
+      <Button iconRight="arrow_forward" onClick={() => navigate(ROUTES.tramites.reubicacion.propuesta(datos.expediente.id))}>
+        Ir a la propuesta
+      </Button>
+    </div>
+  )
+}
+
 function CorreccionCatastro({ datos }: { datos: ReubicacionBackend }) {
   const navigate = useNavigate()
   const { observacion } = datos.reubicacion

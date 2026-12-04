@@ -4,6 +4,10 @@ import { suministroVacio } from '../shared/schemas/suministro'
 import type { ReubicacionBackend } from './backend.types'
 import {
   anilloExterior,
+  NOMBRE_ORIGEN_POLIGONO,
+  textoVigencia,
+  tituloVersion,
+  versionDePropuesta,
   caminoSuministro,
   diferenciaSuperficie,
   faltaEnCierre,
@@ -201,5 +205,28 @@ describe('pasos de la propuesta', () => {
     const pasos = pasosPropuesta({ propuesta: { poligono, servicio } }, 'Jurídico')
     expect(pasos.map((p) => p.listo)).toEqual([true, true, false])
     expect(pasos[2].falta).toBeNull()
+  })
+})
+
+describe('historial del polígono', () => {
+  it('la vigencia: la vigente dice desde cuándo; las históricas, el período', () => {
+    expect(textoVigencia({ vigente: true, desde: '2024-03-01', hasta: null })).toBe('Vigente desde 01/03/2024')
+    expect(textoVigencia({ vigente: false, desde: '2020-05-10', hasta: '2024-03-01' })).toBe('10/05/2020 → 01/03/2024')
+    expect(textoVigencia({ vigente: false, desde: null, hasta: '2024-03-01' })).toBe('sin fecha → 01/03/2024')
+    expect(textoVigencia({ vigente: false, desde: null, hasta: null, enTramite: true })).toBe('En trámite: rige al cerrar la reubicación')
+  })
+
+  it('el propuesto de esta reubicación va como fila en trámite, con el expediente y el archivo', () => {
+    const geojson = { type: 'MultiPolygon' as const, coordinates: [] }
+    const fila = versionDePropuesta({ geojson, superficieHa: 6.15, perimetroM: 1007, archivo: { nombre: 'plano.kml', bytes: 10, sistemaOrigen: null }, carga: 'KML' }, '96/332-2026')
+    expect(fila).toMatchObject({ enTramite: true, vigente: false, origen: 'REUBICACION', superficieHa: 6.15, archivo: 'plano.kml', expediente: '96/332-2026' })
+    expect(tituloVersion(fila)).toBe('Esta reubicación')
+    expect(tituloVersion({ ...fila, enTramite: false, origen: 'ALTA' })).toBe('Alta de la concesión')
+  })
+
+  it('cada origen tiene nombre y una versión se dibuja con su anillo exterior', () => {
+    expect(NOMBRE_ORIGEN_POLIGONO.MIGRACION).toBe('Sistema anterior')
+    const geojson = { type: 'MultiPolygon' as const, coordinates: [[[[-65.2, -26.8], [-65.1, -26.8], [-65.1, -26.7], [-65.2, -26.8]]]] }
+    expect(anilloExterior({ geojson })).toEqual([[-26.8, -65.2], [-26.8, -65.1], [-26.7, -65.1]])
   })
 })
