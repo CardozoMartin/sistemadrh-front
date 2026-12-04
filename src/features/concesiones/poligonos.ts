@@ -4,6 +4,7 @@
 import type { MultiPolygon } from 'geojson'
 import { formatearFecha } from '@/config/expedientes'
 import { backend } from '@/services/api/backend'
+import { hectareas } from '@/features/tramites/shared/formato'
 
 /** Qué trámite generó una versión del polígono de la concesión. */
 export type OrigenPoligono = 'ALTA' | 'AMPLIACION' | 'REDUCCION' | 'REUBICACION' | 'SUBDIVISION' | 'MIGRACION'
@@ -61,8 +62,8 @@ export const NOMBRE_ORIGEN_POLIGONO: Record<OrigenPoligono, string> = {
   MIGRACION: 'Sistema anterior',
 }
 
-/** «12,5 ha». */
-export const hectareas = (n: number) => `${n.toLocaleString('es-AR', { maximumFractionDigits: 2 })} ha`
+// La superficie se muestra igual en todos los trámites (una sola definición, en shared/formato).
+export { hectareas }
 
 /** «+1,2 ha» / «−0,5 ha» / «sin cambio». */
 export function diferenciaSuperficie(anteriorHa: number, nuevaHa: number): string {

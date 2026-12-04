@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/Button'
 import { Modal } from '@/components/ui/Modal'
 import { formatearFecha } from '@/config/expedientes'
 import { cn } from '@/lib/cn'
+import { fechaHora } from '@/lib/fechas'
 import { mensajeDeError } from '@/services/api/errors'
 import { diferenciaSuperficie, hectareas, textoUsuario, textoVigencia, tituloVersion, type FilaHistorialPoligono, type VersionPoligono } from '../poligonos'
 
@@ -24,8 +25,6 @@ function fechaDelCambio(v: FilaHistorialPoligono): string {
   if (v.esCorreccion) return v.cargadoEn ? formatearFecha(v.cargadoEn) : 'sin fecha'
   return v.desde ? formatearFecha(v.desde) : 'sin fecha'
 }
-
-const fechaHora = (iso: string) => new Date(iso).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
 
 /**
  * «Ver historial del polígono»: todos los cambios que tuvo el polígono de la concesión a lo largo de
