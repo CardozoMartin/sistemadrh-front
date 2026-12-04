@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/Button'
 import { Icon } from '@/components/ui/Icon'
 import { cn } from '@/lib/cn'
 import { mensajeDeError } from '@/services/api/errors'
-import { modificacionesApi, useModificaciones, type ArchivoModificado, type Modificacion } from '../../modificaciones'
+import { modificacionesApi, useModificaciones, type ArchivoModificado, type Modificacion } from './modificaciones'
 
 const fecha = (iso: string) => new Date(iso).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' })
 const hora = (iso: string) => new Date(iso).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false })
@@ -47,7 +47,7 @@ function Valor({ m, cual, onError }: { m: Modificacion; cual: 'antes' | 'despues
   return m[cual] === null ? <Vacio /> : <>{m[cual]}</>
 }
 
-/** Modificaciones del alta como planilla (solo Catastro y administradores), y en Excel. */
+/** Modificaciones del expediente como planilla (solo la oficina que corrige y los administradores), y en Excel. */
 export function ModificacionesExpediente({ expedienteId, numeroExpediente }: { expedienteId: string; numeroExpediente: string }) {
   const modificaciones = useModificaciones(expedienteId)
   const [exportando, setExportando] = useState(false)
