@@ -1,13 +1,14 @@
 // Reglas y textos de la Reubicación que no dependen de la pantalla (testeables).
 // El backend vuelve a validar todo; esto es para guiar al usuario y armar lo que se manda.
 import { formatearFecha } from '@/config/expedientes'
+import { versionEnTramite, type FilaHistorialPoligono } from '@/features/concesiones/poligonos'
 import { coordenadaADto, coordenadaDesdeApi, coordenadaVacia, leerCoordenada } from '@/lib/coordenadas'
 import { calcularHectareas, perimetroMetros, type LatLng } from '@/lib/geo'
 import type { PoligonoForm } from '../shared/schemas/poligono'
 import { faltaEnVerificacionFinal, type EstadoCierre } from '../shared/circuito/cierre'
 import { suministroVacio } from '../shared/schemas/suministro'
 import type { FormaServicioDto } from './api'
-import type { CargaPoligono, EstadoReubicacion, OrigenPoligono, PoligonoReubicacion, PuntoReubicacion, ReubicacionBackend, SuministroReubicacion, VersionPoligono } from './backend.types'
+import type { CargaPoligono, EstadoReubicacion, PoligonoReubicacion, PuntoReubicacion, ReubicacionBackend, SuministroReubicacion } from './backend.types'
 import type { ServicioReubicacionForm } from './schemas'
 
 /** Cómo se ve un trámite que ya no está en curso (en «Dónde está»). */
@@ -46,8 +47,8 @@ export function dondeQuedo(estado: EstadoReubicacion, expediente: { numero: stri
   return `Expediente ${expediente.numero}: ${donde}.`
 }
 
-/** «12,5 ha». */
-export const hectareas = (n: number) => `${n.toLocaleString('es-AR', { maximumFractionDigits: 2 })} ha`
+// La superficie y su diferencia se muestran igual en todo el historial del polígono.
+export { diferenciaSuperficie, hectareas } from '@/features/concesiones/poligonos'
 
 /** El anillo exterior de la primera parte, [lat, lng] sin repetir el primer vértice (lo que usan los mapas). */
 export function anilloExterior(poligono: Pick<PoligonoReubicacion, 'geojson'> | null): LatLng[] {
@@ -57,56 +58,16 @@ export function anilloExterior(poligono: Pick<PoligonoReubicacion, 'geojson'> | 
   return primero && ultimo && vertices.length > 1 && primero[0] === ultimo[0] && primero[1] === ultimo[1] ? vertices.slice(0, -1) : vertices
 }
 
-/** Qué trámite generó cada versión del polígono (historial). */
-export const NOMBRE_ORIGEN_POLIGONO: Record<OrigenPoligono, string> = {
-  ALTA: 'Alta de la concesión',
-  AMPLIACION: 'Ampliación',
-  REDUCCION: 'Reducción',
-  REUBICACION: 'Reubicación',
-  SUBDIVISION: 'Subdivisión',
-  MIGRACION: 'Sistema anterior',
-}
-
-/** Una fila del historial: una versión de la concesión o el polígono propuesto en esta reubicación (en trámite). */
-export type FilaHistorialPoligono = VersionPoligono & { enTramite?: boolean }
-
 /** El polígono propuesto, como primera fila del historial: todavía no rige (pasa a la concesión al cerrar la reubicación). */
-export const versionDePropuesta = (p: PoligonoReubicacion, expediente: string): FilaHistorialPoligono => ({
-  id: 'propuesta',
-  enTramite: true,
-  vigente: false,
-  desde: null,
-  hasta: null,
-  origen: 'REUBICACION',
-  publicacion: 'PENDIENTE',
-  superficieHa: p.superficieHa,
-  perimetroM: p.perimetroM,
-  archivo: p.archivo?.nombre ?? null,
-  expediente,
-  geojson: p.geojson,
-})
-
-/** Título de una fila del historial. */
-export const tituloVersion = (v: FilaHistorialPoligono) => (v.enTramite ? 'Esta reubicación' : NOMBRE_ORIGEN_POLIGONO[v.origen] ?? v.origen)
-
-/** «Vigente desde 01/03/2024», «01/03/2024 → 20/11/2026» o, la propuesta, «En trámite…». */
-export function textoVigencia(v: Pick<FilaHistorialPoligono, 'vigente' | 'desde' | 'hasta' | 'enTramite'>): string {
-  if (v.enTramite) return 'En trámite: rige al cerrar la reubicación'
-  const desde = v.desde ? formatearFecha(v.desde) : 'sin fecha'
-  if (v.vigente) return v.desde ? `Vigente desde ${desde}` : 'Vigente'
-  return `${desde} → ${v.hasta ? formatearFecha(v.hasta) : 'sin fecha'}`
-}
+export const versionDePropuesta = (p: PoligonoReubicacion, expediente: string): FilaHistorialPoligono =>
+  versionEnTramite(
+    { geojson: p.geojson, superficieHa: p.superficieHa, perimetroM: p.perimetroM, archivo: p.archivo?.nombre ?? null },
+    { origen: 'REUBICACION', expediente, titulo: 'Esta reubicación', aviso: 'En trámite: rige al cerrar la reubicación' },
+  )
 
 /** «Localidad · Departamento · Distrito X» (vacío si no hay nada registrado). */
 export const textoUbicacion = (u: { localidad: string | null; departamento: string | null; distrito: string | null }) =>
   [u.localidad, u.departamento, u.distrito && `Distrito ${u.distrito}`].filter(Boolean).join(' · ')
-
-/** «+1,2 ha» / «−0,5 ha» / «sin cambio». */
-export function diferenciaSuperficie(vigenteHa: number, propuestaHa: number): string {
-  const d = Math.round((propuestaHa - vigenteHa) * 100) / 100
-  if (d === 0) return 'sin cambio'
-  return `${d > 0 ? '+' : '−'}${hectareas(Math.abs(d))}`
-}
 
 /** El suministro en una línea: «RIO SALI → TOMA PROPIA POR BOMBEO → … · desagüe: MISMA PROPIEDAD». */
 export function caminoSuministro(s: SuministroReubicacion | null): string {

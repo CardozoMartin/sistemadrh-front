@@ -17,6 +17,7 @@ export const modificacionKeys = {
   /** Cuelgan del trámite: se refrescan con cada acción del circuito sobre él. */
   recaudacion: (id: string) => [...modificacionKeys.detalle(id), 'recaudacion'] as const,
   avisoDeuda: (id: string) => [...modificacionKeys.detalle(id), 'aviso-deuda'] as const,
+  historialPoligono: (id: string) => [...modificacionKeys.detalle(id), 'historial-poligono'] as const,
 }
 
 // --- Consultas -----------------------------------------------------------------

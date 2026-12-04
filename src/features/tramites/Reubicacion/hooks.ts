@@ -32,11 +32,6 @@ export function useReubicacion(id: string | undefined) {
   return useQuery({ queryKey: reubicacionKeys.reubicacion(id ?? ''), queryFn: () => reubicacionApi.obtener(id!), enabled: !!id })
 }
 
-/** Las versiones del polígono de la concesión: se piden recién al abrir el historial. */
-export function useHistorialPoligonoReubicacion(id: string, habilitado: boolean) {
-  return useQuery({ queryKey: reubicacionKeys.historialPoligono(id), queryFn: () => reubicacionApi.historialPoligono(id), enabled: habilitado })
-}
-
 /** Concesiones de los titulares y si tienen deuda. Cuelga de la reubicación: se refresca con cada acción. */
 export function useAntecedentesDeudaReubicacion(id: string) {
   return useQuery({ queryKey: reubicacionKeys.recaudacion(id), queryFn: () => reubicacionApi.antecedentesDeuda(id) })

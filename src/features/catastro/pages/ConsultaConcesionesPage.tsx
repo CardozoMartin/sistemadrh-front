@@ -10,6 +10,8 @@ import { Spinner } from '@/components/ui/Spinner'
 import { CLASE_COLOR_ESTADO, formatearFecha } from '@/config/expedientes'
 import { ROUTES } from '@/config/routes'
 import { useSesion } from '@/features/auth/context'
+import { HistorialPoligono } from '@/features/concesiones/components/HistorialPoligono'
+import { historialPoligonoConcesion, poligonoConcesionKeys } from '@/features/concesiones/poligonos'
 import { admiteCorreccionEn } from '@/features/tramites/AltaDeConcesion/correccion'
 import { cn } from '@/lib/cn'
 import type { ColorEstado } from '@/types/domain'
@@ -553,6 +555,7 @@ function ContenidoFicha({ c }: { c: FichaConcesion }) {
           />
           <Dato label="Polígono" valor={c.poligono ? `${num(c.poligono.superficieHa, ' ha')} · perímetro ${num(c.poligono.perimetroM, ' m')}` : 'Sin polígono cargado'} />
         </dl>
+        {c.poligono && <HistorialPoligono clave={poligonoConcesionKeys.historial(c.id)} cargar={() => historialPoligonoConcesion(c.id)} />}
       </Seccion>
 
       <Seccion titulo="Usos y caudal">

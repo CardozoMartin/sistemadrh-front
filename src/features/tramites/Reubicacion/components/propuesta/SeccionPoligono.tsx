@@ -5,16 +5,17 @@ import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { Icon } from '@/components/ui/Icon'
 import { Spinner } from '@/components/ui/Spinner'
+import { HistorialPoligono } from '@/features/concesiones/components/HistorialPoligono'
 import type { LatLng } from '@/lib/geo'
 import { mensajeDeError } from '@/services/api/errors'
 import { KmlUploadField } from '../../../shared/components/KmlUploadField'
 import type { PoligonoForm } from '../../../shared/schemas/poligono'
 import type { ReubicacionBackend } from '../../backend.types'
-import { anilloAGeoJson, anilloExterior, ladoDeAnillo, ladoDeForm, ladoDePoligono, textoAjuste, verticesMovidos } from '../../formato'
-import { useGuardarPoligonoReubicacion } from '../../hooks'
+import { reubicacionApi } from '../../api'
+import { anilloAGeoJson, anilloExterior, ladoDeAnillo, ladoDeForm, ladoDePoligono, textoAjuste, versionDePropuesta, verticesMovidos } from '../../formato'
+import { reubicacionKeys, useGuardarPoligonoReubicacion } from '../../hooks'
 import { ListaAvisos } from '../Avisos'
 import { ComparacionLugar } from '../ComparacionReubicacion'
-import { HistorialPoligono } from '../HistorialPoligono'
 import { EncabezadoSeccion } from './EncabezadoSeccion'
 
 // El editor (Leaflet) se carga recién cuando se ajusta.
@@ -199,7 +200,13 @@ export function SeccionPoligono({ datos }: { datos: ReubicacionBackend }) {
             ) : (
               propuesta.poligono && <ComparacionLugar vigente={ladoVigente} propuesto={ladoDePoligono(propuesta.poligono)} />
             ))}
-          {!editando && <HistorialPoligono expedienteId={datos.expediente.id} numeroExpediente={datos.expediente.numero} propuesta={propuesta.poligono} />}
+          {!editando && (
+            <HistorialPoligono
+              clave={reubicacionKeys.historialPoligono(datos.expediente.id)}
+              cargar={() => reubicacionApi.historialPoligono(datos.expediente.id)}
+              enTramite={propuesta.poligono && versionDePropuesta(propuesta.poligono, datos.expediente.numero)}
+            />
+          )}
           <ListaAvisos titulo="Revise antes de enviar" avisos={reubicacion.avisos} />
         </div>
       </Card>
