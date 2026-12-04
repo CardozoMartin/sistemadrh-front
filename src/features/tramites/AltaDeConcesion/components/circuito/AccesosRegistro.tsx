@@ -4,12 +4,13 @@ import { Card } from '@/components/ui/Card'
 import { ROUTES } from '@/config/routes'
 import { useSesion } from '@/features/auth/context'
 import { MODO_DEMO } from '@/services/demo/modo'
+import { puedeVerModificaciones } from '../../../shared/circuito/modificaciones'
 
 /** Historial, auditoría y modificaciones: cada uno se abre en su pantalla. Las modificaciones, solo Catastro. */
 export function AccesosRegistro({ expedienteId }: { expedienteId: string }) {
   const navigate = useNavigate()
   const { usuario } = useSesion()
-  const esCatastro = !!usuario && (usuario.esAdministrador || usuario.oficina?.codigo === 'catastro')
+  const esCatastro = puedeVerModificaciones(usuario, 'catastro')
   const ir = (vista: 'historial' | 'auditoria' | 'modificaciones') => navigate(ROUTES.tramites.altaConcesion.registro(expedienteId, vista))
 
   return (

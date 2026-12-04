@@ -8,7 +8,7 @@ import { RutaDeOficina } from '@/features/auth/components/RutaDeOficina'
 import { esNoEncontrado } from '@/services/api/errors'
 import { HistorialExpediente } from '../../shared/circuito/HistorialExpediente'
 import { AuditoriaExpediente } from '../components/circuito/AuditoriaExpediente'
-import { ModificacionesExpediente } from '../components/circuito/ModificacionesExpediente'
+import { ModificacionesExpediente } from '../../shared/circuito/ModificacionesExpediente'
 import { useAlta } from '../hooks'
 
 export type VistaRegistro = 'historial' | 'auditoria' | 'modificaciones'

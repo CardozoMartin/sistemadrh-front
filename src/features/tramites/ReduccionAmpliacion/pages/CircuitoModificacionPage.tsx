@@ -12,6 +12,7 @@ import { esNoEncontrado, mensajeDeError, toApiError } from '@/services/api/error
 import { AvisoDeuda } from '../../shared/circuito/AvisoDeuda'
 import { DondeEsta } from '../../shared/circuito/DondeEsta'
 import { HistorialExpediente } from '../../shared/circuito/HistorialExpediente'
+import { SeccionModificaciones } from '../../shared/circuito/SeccionModificaciones'
 import { DocumentacionRevision } from '../../shared/circuito/DocumentacionRevision'
 import { PanelDictamen, type OficinaDictamen, type TextosDictamen } from '../../shared/circuito/PanelDictamen'
 import { PanelRecaudacion } from '../../shared/circuito/PanelRecaudacion'
@@ -125,6 +126,9 @@ export default function CircuitoModificacionPage() {
           <h2 className="mb-4 text-base font-bold text-slate-900 dark:text-white">Historial del expediente</h2>
           <HistorialExpediente expedienteId={expediente.id} />
         </Card>
+
+        {/* Lo que Catastro cambió al corregir lo observado (solo Catastro y administradores). */}
+        <SeccionModificaciones expedienteId={expediente.id} numeroExpediente={expediente.numero} />
       </div>
 
       <ConfirmDialog

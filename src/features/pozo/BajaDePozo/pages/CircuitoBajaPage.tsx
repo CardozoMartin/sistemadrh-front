@@ -4,6 +4,7 @@ import { Card } from '@/components/ui/Card'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { RegistroExpediente } from '@/features/tramites/AltaDeConcesion/components/circuito/RegistroExpediente'
 import { DondeEsta } from '@/features/tramites/shared/circuito/DondeEsta'
+import { SeccionModificaciones } from '@/features/tramites/shared/circuito/SeccionModificaciones'
 import { cn } from '@/lib/cn'
 import { esNoEncontrado } from '@/services/api/errors'
 import { AccionesBaja } from '../components/AccionesBaja'
@@ -145,6 +146,8 @@ function ExpedienteBaja({ consulta }: { consulta: boolean }) {
 
           {/* Historial y auditoría a pedido: no ocupan la pantalla hasta que se abren. */}
           <RegistroExpediente expedienteId={e.id} />
+          {/* Lo que Pozos cambió al corregir lo que observó Jurídico (solo Pozos y administradores). */}
+          <SeccionModificaciones expedienteId={e.id} numeroExpediente={e.numero} oficina="pozos" />
         </div>
       </div>
     </>
