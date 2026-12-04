@@ -61,6 +61,8 @@ export interface MatrizPermisos {
 
 const claves = {
   usuarios: (f?: FiltrosUsuarios) => ['backend', 'configuracion', 'usuarios', f ?? {}] as const,
+  /** Cuelga de la misma raíz que el listado: cada acción del ABM lo refresca también. */
+  usuario: (id: string) => ['backend', 'configuracion', 'usuarios', 'uno', id] as const,
   todosLosUsuarios: ['backend', 'configuracion', 'usuarios'] as const,
   matriz: ['backend', 'configuracion', 'permisos'] as const,
 }
@@ -71,7 +73,12 @@ export function useUsuarios(f: FiltrosUsuarios) {
   return useQuery({ queryKey: claves.usuarios(f), queryFn: async () => (await backend.get<UsuarioListado[]>('/usuarios', { params: sinVacios(f) })).data })
 }
 
-/** Acciones del ABM: al terminar se refresca el listado. */
+/** Un usuario con sus permisos (el elegido en la pantalla, aunque el filtro del listado lo oculte). */
+export function useUsuario(id: string | null) {
+  return useQuery({ queryKey: claves.usuario(id ?? ''), queryFn: async () => (await backend.get<UsuarioListado>(`/usuarios/${id}`)).data, enabled: !!id })
+}
+
+/** Acciones del ABM: al terminar se refresca el listado (y el usuario elegido). */
 export function useAccionUsuario<TInput, TOutput>(accion: (input: TInput) => Promise<TOutput>) {
   const qc = useQueryClient()
   return useMutation({ mutationFn: accion, onSuccess: () => void qc.invalidateQueries({ queryKey: claves.todosLosUsuarios }) })
