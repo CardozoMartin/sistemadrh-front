@@ -145,6 +145,8 @@ export interface UsuarioAuditado {
 
 /** GET /expedientes/:id/auditoria: quién lo inició, quién lo tuvo en cada oficina y quién lo finalizó. */
 export interface AuditoriaExpediente {
+  /** Nombre del trámite (Alta de concesión, Reubicación…). */
+  tipoTramite: string
   iniciado: { usuario: UsuarioAuditado; fecha: string; oficina: string } | null
   finalizado: { usuario: UsuarioAuditado; fecha: string; oficina: string; estado: string; estadoNombre: string } | null
   /** Cada paso por una oficina, en orden. */
