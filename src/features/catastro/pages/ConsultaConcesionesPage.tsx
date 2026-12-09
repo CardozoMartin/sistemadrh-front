@@ -1,23 +1,22 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
-import { Alert, EmptyState, ErrorState, LoadingState } from '@/components/feedback/States'
-import { Input, Select } from '@/components/form'
+import { Buscador } from '@/components/buscador/Buscador'
+import type { DefAccion, DefColumna, DefFiltro } from '@/components/buscador/tipos'
+import { Alert, ErrorState, LoadingState } from '@/components/feedback/States'
+import { Select } from '@/components/form'
 import { Button } from '@/components/ui/Button'
-import { Card } from '@/components/ui/Card'
 import { Modal } from '@/components/ui/Modal'
 import { PageHeader } from '@/components/ui/PageHeader'
-import { Spinner } from '@/components/ui/Spinner'
 import { CLASE_COLOR_ESTADO, formatearFecha } from '@/config/expedientes'
 import { ROUTES } from '@/config/routes'
-import { useSesion } from '@/features/auth/context'
 import { HistorialPoligono } from '@/features/concesiones/components/HistorialPoligono'
 import { historialPoligonoConcesion, poligonoConcesionKeys } from '@/features/concesiones/poligonos'
 import { admiteCorreccionEn } from '@/features/tramites/AltaDeConcesion/correccion'
 import { cn } from '@/lib/cn'
 import type { ColorEstado } from '@/types/domain'
 import {
-  CONCESIONES_POR_PAGINA,
-  useBuscarConcesiones,
+  buscarConcesiones,
+  CLAVE_CONCESIONES,
   useFichaConcesion,
   useOpcionesFiltros,
   type ConcesionEncontrada,
@@ -27,42 +26,13 @@ import {
 } from '../consultaConcesiones'
 import { ExportarConcesionesDialog } from '../components/ExportarConcesionesDialog'
 
-type Campo = keyof FiltrosConcesiones
-
-function Etiqueta({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
-  return (
-    <label className={cn('flex flex-col gap-1.5 text-sm font-medium text-slate-700 dark:text-slate-300', className)}>
-      {label}
-      {children}
-    </label>
-  )
-}
-
-function Grupo({ titulo, children }: { titulo: string; children: ReactNode }) {
-  return (
-    <fieldset className="flex flex-col gap-3">
-      <legend className="mb-1 text-xs font-semibold tracking-wide text-slate-500 uppercase dark:text-slate-400">{titulo}</legend>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{children}</div>
-    </fieldset>
-  )
-}
-
-/** Espera a que se deje de escribir para no consultar con cada tecla. */
-function useDemorado<T>(valor: T, ms = 350): T {
-  const [demorado, setDemorado] = useState(valor)
-  useEffect(() => {
-    const t = setTimeout(() => setDemorado(valor), ms)
-    return () => clearTimeout(t)
-  }, [valor, ms])
-  return demorado
-}
-
 function EtiquetaEstado({ nombre, color }: { nombre: string; color: string }) {
   const clase = CLASE_COLOR_ESTADO[color as ColorEstado] ?? CLASE_COLOR_ESTADO.gris
   return <span className={cn('inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap', clase)}>{nombre}</span>
 }
 
 const Vacio = () => <span className="text-slate-400">—</span>
+const sub = 'block text-xs text-slate-500 dark:text-slate-400'
 const SI_NO = [
   { value: 'SI', label: 'Sí' },
   { value: 'NO', label: 'No' },
@@ -72,58 +42,191 @@ const ORDENES = [
   { value: 'RECIENTES', label: 'Más recientes' },
   { value: 'TITULAR', label: 'Titular (A-Z)' },
 ]
-/** Los que se ven sin abrir «Más filtros» (para contar los avanzados activos). */
-const FILTROS_PRINCIPALES: Campo[] = ['texto', 'titular', 'documento', 'expediente', 'padron', 'estado', 'departamento', 'distrito', 'localidad', 'orden']
 
 /** Consulta de la ficha de un expediente según su trámite (los que ya tienen pantalla). */
 const RUTA_EXPEDIENTE: Record<string, (id: string) => string> = {
   ALTA_CONCESION: ROUTES.consulta.alta,
+}
+const rutaExpediente = (c: ConcesionEncontrada) => (c.expediente && RUTA_EXPEDIENTE[c.expediente.tipoTramite]?.(c.expediente.id)) || null
+
+const COLUMNAS: DefColumna<ConcesionEncontrada>[] = [
+  {
+    titulo: 'Concesión',
+    celda: (c) => (
+      <>
+        <span className="block font-semibold tabular-nums">{c.numero ?? <span className="font-normal text-slate-400">Sin número</span>}</span>
+        <span className="mt-1 flex flex-wrap gap-1">
+          <EtiquetaEstado nombre={c.estadoNombre} color={c.estadoColor} />
+          {c.conDeuda && <EtiquetaEstado nombre="Con deuda" color="rojo" />}
+        </span>
+        {c.resolucion && <span className={sub}>Res. {c.resolucion}</span>}
+      </>
+    ),
+  },
+  {
+    titulo: 'Titular',
+    celda: (c) => (
+      <>
+        {c.titular ?? <Vacio />}
+        {c.cantidadTitulares > 1 && <span className={sub}>y {c.cantidadTitulares - 1} más</span>}
+        {c.documento && <span className={cn(sub, 'tabular-nums')}>{c.documento}</span>}
+      </>
+    ),
+  },
+  {
+    titulo: 'Ubicación',
+    celda: (c) =>
+      c.departamento ? (
+        <>
+          {c.localidad}
+          <span className={sub}>
+            {c.departamento} · Distrito {c.distrito}
+          </span>
+        </>
+      ) : (
+        <Vacio />
+      ),
+  },
+  {
+    titulo: 'Inmueble',
+    className: 'tabular-nums',
+    celda: (c) =>
+      c.padron || c.matricula ? (
+        <>
+          {c.padron ? `Padrón ${c.padron}` : <Vacio />}
+          {c.matricula && <span className={sub}>Matrícula {c.matricula}</span>}
+          {c.superficieHa !== null && <span className={sub}>{c.superficieHa.toLocaleString('es-AR')} ha (polígono)</span>}
+        </>
+      ) : (
+        <Vacio />
+      ),
+  },
+  {
+    titulo: 'Usos y caudal',
+    celda: (c) => (
+      <>
+        {c.usos ?? <Vacio />}
+        {c.caudalAsignado !== null && <span className={cn(sub, 'tabular-nums')}>{c.caudalAsignado.toLocaleString('es-AR')} l/s</span>}
+      </>
+    ),
+  },
+  {
+    titulo: 'Expediente',
+    className: 'whitespace-nowrap tabular-nums',
+    celda: (c) => c.expediente?.numero ?? <span className="text-slate-400" title="Concesión migrada del padrón anterior">Migrada</span>,
+  },
+]
+
+/** Exportar a Excel todas las concesiones de la búsqueda (no solo las traídas), con los filtros aplicados. */
+function Exportar({ filtros, total }: { filtros: FiltrosConcesiones; total: number }) {
+  const [abierto, setAbierto] = useState(false)
+  return (
+    <>
+      <Button size="sm" variant="secondary" iconLeft="download" disabled={!total} title="Todas las concesiones de la búsqueda, con las columnas que elija" onClick={() => setAbierto(true)}>
+        Exportar a Excel
+      </Button>
+      <ExportarConcesionesDialog open={abierto} onClose={() => setAbierto(false)} filtros={filtros} total={total} />
+    </>
+  )
+}
+
+/** Localidades del departamento y/o del distrito elegidos (o todas). */
+function SelectorLocalidad({ opciones, filtros, valor, onChange }: { opciones: OpcionesFiltros; filtros: FiltrosConcesiones; valor: string; onChange: (v: string) => void }) {
+  const items = useMemo(() => {
+    const nombreDepto = new Map(opciones.departamentos.map((d) => [d.id, d.nombre]))
+    return opciones.localidades
+      .filter((l) => (!filtros.departamento || String(l.departamentoId) === filtros.departamento) && (!filtros.distrito || String(l.distritoId) === filtros.distrito))
+      .map((l) => ({ value: String(l.id), label: filtros.departamento ? l.nombre : `${l.nombre} (${nombreDepto.get(l.departamentoId) ?? ''})` }))
+  }, [opciones, filtros.departamento, filtros.distrito])
+  const placeholder = filtros.distrito || filtros.departamento ? `Todas (${items.length})` : 'Todas'
+  return <Select options={items} placeholder={placeholder} value={valor} onChange={(e) => onChange(e.target.value)} />
+}
+
+/** Los filtros de la consulta: los principales a la vista y el resto en «Más filtros», por grupo. */
+function definirFiltros(o: OpcionesFiltros): DefFiltro<FiltrosConcesiones>[] {
+  const deCatalogo = (items: { codigo: string; nombre: string }[]) => items.map((i) => ({ value: i.codigo, label: i.nombre }))
+  const porId = (items: { id: number | string; nombre: string }[]) => items.map((i) => ({ value: String(i.id), label: i.nombre }))
+  const numero = { min: 0 }
+  return [
+    { campo: 'titular', etiqueta: 'Titular', tipo: 'texto', placeholder: 'Apellido, nombre o razón social' },
+    { campo: 'documento', etiqueta: 'DNI / CUIT', tipo: 'texto', placeholder: 'Con o sin guiones', props: { inputMode: 'numeric' } },
+    { campo: 'expediente', etiqueta: 'N° de expediente', tipo: 'texto', placeholder: 'Ej: 155905/332-2026' },
+    { campo: 'padron', etiqueta: 'Padrón', tipo: 'texto', props: { inputMode: 'numeric' } },
+    { campo: 'estado', etiqueta: 'Estado', tipo: 'lista', opciones: deCatalogo(o.estados) },
+    { campo: 'departamento', etiqueta: 'Departamento', tipo: 'lista', opciones: porId(o.departamentos) },
+    { campo: 'distrito', etiqueta: 'Distrito', tipo: 'lista', opciones: porId(o.distritos) },
+    { campo: 'localidad', etiqueta: 'Localidad', tipo: 'propio', render: (valor, cambiar, f) => <SelectorLocalidad opciones={o} filtros={f} valor={valor} onChange={cambiar} /> },
+
+    { grupo: 'Concesión', campo: 'numeroConcesion', etiqueta: 'N° de concesión', tipo: 'texto' },
+    { grupo: 'Concesión', campo: 'numeroDesde', etiqueta: 'N° desde', tipo: 'numero', props: numero },
+    { grupo: 'Concesión', campo: 'numeroHasta', etiqueta: 'N° hasta', tipo: 'numero', props: numero },
+    { grupo: 'Concesión', campo: 'situacionLegal', etiqueta: 'Situación legal', tipo: 'lista', placeholder: 'Todas', opciones: deCatalogo(o.situacionesLegales) },
+    { grupo: 'Concesión', campo: 'resolucion', etiqueta: 'Resolución', tipo: 'texto', placeholder: 'Ej: 125/2026' },
+    { grupo: 'Concesión', campo: 'otorgadaDesde', etiqueta: 'Otorgada desde', tipo: 'fecha' },
+    { grupo: 'Concesión', campo: 'otorgadaHasta', etiqueta: 'Otorgada hasta', tipo: 'fecha' },
+    { grupo: 'Concesión', campo: 'cuenca', etiqueta: 'Cuenca', tipo: 'lista', placeholder: 'Todas', opciones: porId(o.cuencas) },
+
+    { grupo: 'Inmueble', campo: 'matricula', etiqueta: 'Matrícula catastral', tipo: 'texto' },
+    { grupo: 'Inmueble', campo: 'circunscripcion', etiqueta: 'Circunscripción', tipo: 'lista', placeholder: 'Todas', opciones: deCatalogo(o.circunscripciones) },
+    { grupo: 'Inmueble', campo: 'seccion', etiqueta: 'Sección', tipo: 'lista', placeholder: 'Todas', opciones: deCatalogo(o.secciones) },
+    { grupo: 'Inmueble', campo: 'parcela', etiqueta: 'Parcela', tipo: 'texto' },
+    { grupo: 'Inmueble', campo: 'matriculaDominio', etiqueta: 'Matrícula de dominio', tipo: 'texto' },
+
+    { grupo: 'Usos y caudal', campo: 'tipoUso', etiqueta: 'Tipo de uso', tipo: 'lista', opciones: deCatalogo(o.tiposUso) },
+    { grupo: 'Usos y caudal', campo: 'caracter', etiqueta: 'Carácter', tipo: 'lista', opciones: deCatalogo(o.caracteres) },
+    { grupo: 'Usos y caudal', campo: 'codigoServicio', etiqueta: 'Código de servicio', tipo: 'lista', opciones: deCatalogo(o.codigosServicio) },
+    { grupo: 'Usos y caudal', campo: 'caudalDesde', etiqueta: 'Caudal desde (l/s)', tipo: 'numero', props: { min: 0, step: 'any' } },
+    { grupo: 'Usos y caudal', campo: 'caudalHasta', etiqueta: 'Caudal hasta (l/s)', tipo: 'numero', props: { min: 0, step: 'any' } },
+
+    { grupo: 'Suministro', campo: 'fuente', etiqueta: 'Fuente', tipo: 'texto', placeholder: 'Ej: Río Salí', sugerencias: o.fuentes },
+    { grupo: 'Suministro', campo: 'sistemaDistribucion', etiqueta: 'Sistema de distribución', tipo: 'texto', sugerencias: o.sistemas },
+    { grupo: 'Suministro', campo: 'canal', etiqueta: 'Canal (cualquier nivel)', tipo: 'texto' },
+
+    { grupo: 'Situación', campo: 'conPoligono', etiqueta: 'Con polígono', tipo: 'lista', placeholder: 'Indistinto', opciones: SI_NO },
+    { grupo: 'Situación', campo: 'conDeuda', etiqueta: 'Con deuda pendiente', tipo: 'lista', placeholder: 'Indistinto', opciones: SI_NO },
+  ]
 }
 
 /**
  * Consulta de concesiones de Catastro (backend real): combina filtros por concesión, expediente,
  * titular, ubicación (departamento → localidad, distrito → localidades del distrito), inmueble,
  * usos, caudal, suministro, polígono y deuda. Las opciones salen de los catálogos de la base.
+ * Usa el buscador común: no trae nada hasta que se busque (texto o algún filtro; el orden no
+ * cuenta) y después trae de a 25 y sigue al bajar.
  */
 export default function ConsultaConcesionesPage() {
+  const navigate = useNavigate()
   const opciones = useOpcionesFiltros()
-  const [f, setF] = useState<FiltrosConcesiones>({})
-  const [pagina, setPagina] = useState(1)
-  const [masFiltros, setMasFiltros] = useState(false)
   const [fichaId, setFichaId] = useState<string | null>(null)
-  const filtros = useDemorado(f)
-  const busqueda = useBuscarConcesiones(filtros, pagina)
-
-  const editar = (campo: Campo, valor: string) => {
-    setF((x) => {
-      const nuevo = { ...x, [campo]: valor || undefined }
-      // La localidad tiene que ser del departamento y del distrito elegidos.
-      if ((campo === 'departamento' || campo === 'distrito') && nuevo.localidad && opciones.data) {
-        const loc = opciones.data.localidades.find((l) => String(l.id) === nuevo.localidad)
-        if (loc && ((nuevo.departamento && String(loc.departamentoId) !== nuevo.departamento) || (nuevo.distrito && String(loc.distritoId) !== nuevo.distrito))) {
-          nuevo.localidad = undefined
-        }
-      }
-      return nuevo
-    })
-    setPagina(1)
-  }
-  const activos = Object.entries(f).filter(([k, v]) => v && k !== 'orden')
-  const avanzadosActivos = activos.filter(([k]) => !FILTROS_PRINCIPALES.includes(k as Campo)).length
 
   if (opciones.isPending) return <LoadingState mensaje="Cargando los filtros…" className="py-16" />
   if (opciones.isError) return <ErrorState error={opciones.error} onRetry={() => void opciones.refetch()} reintentando={opciones.isFetching} className="m-6" />
   const o = opciones.data
 
-  /** Input de texto o número de un filtro. */
-  const texto = (campo: Campo, props: Omit<Parameters<typeof Input>[0], 'value' | 'onChange'> = {}) => (
-    <Input value={f[campo] ?? ''} onChange={(e) => editar(campo, e.target.value)} {...props} />
-  )
-  /** Lista de un filtro (las opciones vienen del catálogo). */
-  const lista = (campo: Campo, items: { value: string; label: string }[], placeholder = 'Todos') => (
-    <Select options={items} placeholder={placeholder} value={f[campo] ?? ''} onChange={(e) => editar(campo, e.target.value)} />
-  )
-  const deCatalogo = (items: { codigo: string; nombre: string }[]) => items.map((i) => ({ value: i.codigo, label: i.nombre }))
+  // La localidad tiene que ser del departamento y del distrito elegidos.
+  const alCambiar = (nuevo: FiltrosConcesiones, campo: string) => {
+    if ((campo === 'departamento' || campo === 'distrito') && nuevo.localidad) {
+      const loc = o.localidades.find((l) => String(l.id) === nuevo.localidad)
+      if (loc && ((nuevo.departamento && String(loc.departamentoId) !== nuevo.departamento) || (nuevo.distrito && String(loc.distritoId) !== nuevo.distrito))) {
+        return { ...nuevo, localidad: undefined }
+      }
+    }
+    return nuevo
+  }
+
+  const acciones: DefAccion<ConcesionEncontrada>[] = [
+    { etiqueta: 'Ficha', icono: 'info', alHacer: (c) => setFichaId(c.id) },
+    // Editar: corregir los datos del alta, con «Corregir datos de altas» (queda en la tabla de modificaciones).
+    {
+      etiqueta: 'Editar',
+      icono: 'edit_note',
+      title: 'Corregir los datos del alta (queda en la tabla de modificaciones)',
+      visible: { permiso: 'ALTA_CORREGIR' },
+      mostrar: (c) => !!c.expediente && c.expediente.tipoTramite === 'ALTA_CONCESION' && admiteCorreccionEn(c.expediente.etapa, c.expediente.estado),
+      alHacer: (c) => navigate(ROUTES.tramites.altaConcesion.correccion(c.expediente!.id)),
+    },
+    { etiqueta: 'Expediente', icono: 'folder_open', variante: 'ghost', mostrar: (c) => !!rutaExpediente(c), alHacer: (c) => navigate(rutaExpediente(c)!) },
+  ]
 
   return (
     <>
@@ -132,313 +235,27 @@ export default function ConsultaConcesionesPage() {
         description="Busque concesiones combinando datos del titular, el expediente, la ubicación, el inmueble, los usos y el suministro."
       />
 
-      <div className="flex flex-col gap-6">
-        <Card>
-          <div className="flex flex-col gap-5 p-6">
-            {texto('texto', {
-              icon: 'search',
-              placeholder: 'N° de concesión, de expediente, padrón, matrícula, nombre o documento del titular…',
-              'aria-label': 'Buscar concesión',
-            })}
-
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <Etiqueta label="Titular">{texto('titular', { placeholder: 'Apellido, nombre o razón social' })}</Etiqueta>
-              <Etiqueta label="DNI / CUIT">{texto('documento', { placeholder: 'Con o sin guiones', inputMode: 'numeric' })}</Etiqueta>
-              <Etiqueta label="N° de expediente">{texto('expediente', { placeholder: 'Ej: 155905/332-2026' })}</Etiqueta>
-              <Etiqueta label="Padrón">{texto('padron', { inputMode: 'numeric' })}</Etiqueta>
-              <Etiqueta label="Estado">{lista('estado', deCatalogo(o.estados))}</Etiqueta>
-              <Etiqueta label="Departamento">
-                {lista('departamento', o.departamentos.map((d) => ({ value: String(d.id), label: d.nombre })))}
-              </Etiqueta>
-              <Etiqueta label="Distrito">
-                {lista('distrito', o.distritos.map((d) => ({ value: String(d.id), label: d.nombre })))}
-              </Etiqueta>
-              <Etiqueta label="Localidad">
-                <SelectorLocalidad opciones={o} filtros={f} onChange={(v) => editar('localidad', v)} />
-              </Etiqueta>
-            </div>
-
-            {masFiltros && <FiltrosAvanzados o={o} texto={texto} lista={lista} deCatalogo={deCatalogo} />}
-
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <Button size="sm" variant="ghost" iconLeft={masFiltros ? 'expand_less' : 'tune'} onClick={() => setMasFiltros((v) => !v)}>
-                {masFiltros ? 'Menos filtros' : `Más filtros${avanzadosActivos ? ` (${avanzadosActivos} activo${avanzadosActivos === 1 ? '' : 's'})` : ''}`}
-              </Button>
-              <div className="flex flex-wrap items-center gap-3">
-                <label className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
-                  Ordenar por
-                  <Select options={ORDENES} value={f.orden ?? 'NUMERO'} onChange={(e) => editar('orden', e.target.value)} />
-                </label>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  iconLeft="close"
-                  disabled={!activos.length}
-                  onClick={() => {
-                    setF((x) => ({ orden: x.orden }))
-                    setPagina(1)
-                  }}
-                >
-                  Limpiar filtros
-                </Button>
-              </div>
-            </div>
-          </div>
-        </Card>
-
-        <Resultados busqueda={busqueda} filtros={filtros} pagina={pagina} setPagina={setPagina} conFiltros={activos.length > 0} onFicha={setFichaId} />
-      </div>
+      <Buscador
+        clave={CLAVE_CONCESIONES}
+        consulta={buscarConcesiones}
+        idDe={(c) => c.id}
+        esperarBusqueda
+        filtrosIniciales={{ orden: 'NUMERO' }}
+        textoPrincipal={{ campo: 'texto', placeholder: 'N° de concesión, de expediente, padrón, matrícula, nombre o documento del titular…' }}
+        filtros={definirFiltros(o)}
+        orden={{ campo: 'orden', opciones: ORDENES }}
+        alCambiar={alCambiar}
+        columnas={COLUMNAS}
+        acciones={acciones}
+        anchoMinimo="min-w-275"
+        claseFila="align-top"
+        unidad={['concesión', 'concesiones']}
+        vacio={{ conFiltros: 'No hay concesiones con esos datos', sinFiltros: 'Todavía no hay concesiones', descripcionSinFiltros: 'Las concesiones aparecen acá desde que se inicia el alta o se migra el padrón.' }}
+        accionesEncabezado={({ filtros, total }) => <Exportar filtros={filtros} total={total} />}
+      />
 
       <ModalFicha id={fichaId} onClose={() => setFichaId(null)} />
     </>
-  )
-}
-
-/** Localidades del departamento y/o del distrito elegidos (o todas). */
-function SelectorLocalidad({ opciones, filtros, onChange }: { opciones: OpcionesFiltros; filtros: FiltrosConcesiones; onChange: (v: string) => void }) {
-  const items = useMemo(() => {
-    const nombreDepto = new Map(opciones.departamentos.map((d) => [d.id, d.nombre]))
-    return opciones.localidades
-      .filter((l) => (!filtros.departamento || String(l.departamentoId) === filtros.departamento) && (!filtros.distrito || String(l.distritoId) === filtros.distrito))
-      .map((l) => ({ value: String(l.id), label: filtros.departamento ? l.nombre : `${l.nombre} (${nombreDepto.get(l.departamentoId) ?? ''})` }))
-  }, [opciones, filtros.departamento, filtros.distrito])
-  const placeholder = filtros.distrito || filtros.departamento ? `Todas (${items.length})` : 'Todas'
-  return <Select options={items} placeholder={placeholder} value={filtros.localidad ?? ''} onChange={(e) => onChange(e.target.value)} />
-}
-
-interface PropsAvanzados {
-  o: OpcionesFiltros
-  texto: (campo: Campo, props?: Omit<Parameters<typeof Input>[0], 'value' | 'onChange'>) => ReactNode
-  lista: (campo: Campo, items: { value: string; label: string }[], placeholder?: string) => ReactNode
-  deCatalogo: (items: { codigo: string; nombre: string }[]) => { value: string; label: string }[]
-}
-
-function FiltrosAvanzados({ o, texto, lista, deCatalogo }: PropsAvanzados) {
-  return (
-    <div className="flex flex-col gap-5 border-t border-slate-200 pt-5 dark:border-slate-700">
-      <Grupo titulo="Concesión">
-        <Etiqueta label="N° de concesión">{texto('numeroConcesion')}</Etiqueta>
-        <Etiqueta label="N° desde">{texto('numeroDesde', { type: 'number', min: 0 })}</Etiqueta>
-        <Etiqueta label="N° hasta">{texto('numeroHasta', { type: 'number', min: 0 })}</Etiqueta>
-        <Etiqueta label="Situación legal">{lista('situacionLegal', deCatalogo(o.situacionesLegales), 'Todas')}</Etiqueta>
-        <Etiqueta label="Resolución">{texto('resolucion', { placeholder: 'Ej: 125/2026' })}</Etiqueta>
-        <Etiqueta label="Otorgada desde">{texto('otorgadaDesde', { type: 'date' })}</Etiqueta>
-        <Etiqueta label="Otorgada hasta">{texto('otorgadaHasta', { type: 'date' })}</Etiqueta>
-        <Etiqueta label="Cuenca">{lista('cuenca', o.cuencas.map((c) => ({ value: String(c.id), label: c.nombre })), 'Todas')}</Etiqueta>
-      </Grupo>
-
-      <Grupo titulo="Inmueble">
-        <Etiqueta label="Matrícula catastral">{texto('matricula')}</Etiqueta>
-        <Etiqueta label="Circunscripción">{lista('circunscripcion', deCatalogo(o.circunscripciones), 'Todas')}</Etiqueta>
-        <Etiqueta label="Sección">{lista('seccion', deCatalogo(o.secciones), 'Todas')}</Etiqueta>
-        <Etiqueta label="Parcela">{texto('parcela')}</Etiqueta>
-        <Etiqueta label="Matrícula de dominio">{texto('matriculaDominio')}</Etiqueta>
-      </Grupo>
-
-      <Grupo titulo="Usos y caudal">
-        <Etiqueta label="Tipo de uso">{lista('tipoUso', deCatalogo(o.tiposUso))}</Etiqueta>
-        <Etiqueta label="Carácter">{lista('caracter', deCatalogo(o.caracteres))}</Etiqueta>
-        <Etiqueta label="Código de servicio">{lista('codigoServicio', deCatalogo(o.codigosServicio))}</Etiqueta>
-        <div className="grid grid-cols-2 gap-2">
-          <Etiqueta label="Caudal desde (l/s)">{texto('caudalDesde', { type: 'number', min: 0, step: 'any' })}</Etiqueta>
-          <Etiqueta label="hasta (l/s)">{texto('caudalHasta', { type: 'number', min: 0, step: 'any' })}</Etiqueta>
-        </div>
-      </Grupo>
-
-      <Grupo titulo="Suministro">
-        <Etiqueta label="Fuente">{texto('fuente', { list: 'consulta-fuentes', placeholder: 'Ej: Río Salí' })}</Etiqueta>
-        <Etiqueta label="Sistema de distribución">{texto('sistemaDistribucion', { list: 'consulta-sistemas' })}</Etiqueta>
-        <Etiqueta label="Canal (cualquier nivel)">{texto('canal')}</Etiqueta>
-        <datalist id="consulta-fuentes">
-          {o.fuentes.map((x) => (
-            <option key={x} value={x} />
-          ))}
-        </datalist>
-        <datalist id="consulta-sistemas">
-          {o.sistemas.map((x) => (
-            <option key={x} value={x} />
-          ))}
-        </datalist>
-      </Grupo>
-
-      <Grupo titulo="Situación">
-        <Etiqueta label="Con polígono">{lista('conPoligono', SI_NO, 'Indistinto')}</Etiqueta>
-        <Etiqueta label="Con deuda pendiente">{lista('conDeuda', SI_NO, 'Indistinto')}</Etiqueta>
-      </Grupo>
-    </div>
-  )
-}
-
-interface PropsResultados {
-  busqueda: ReturnType<typeof useBuscarConcesiones>
-  /** Los filtros aplicados: la exportación usa los mismos. */
-  filtros: FiltrosConcesiones
-  pagina: number
-  setPagina: (fn: (p: number) => number) => void
-  conFiltros: boolean
-  onFicha: (id: string) => void
-}
-
-function Resultados({ busqueda, filtros, pagina, setPagina, conFiltros, onFicha }: PropsResultados) {
-  const navigate = useNavigate()
-  const datos = busqueda.data
-  const [exportar, setExportar] = useState(false)
-  const paginas = datos ? Math.max(1, Math.ceil(datos.total / CONCESIONES_POR_PAGINA)) : 1
-
-  function tabla() {
-    if (busqueda.isPending) return <LoadingState mensaje="Buscando…" className="py-10" />
-    if (busqueda.isError) return <ErrorState error={busqueda.error} onRetry={() => void busqueda.refetch()} reintentando={busqueda.isFetching} className="m-6" />
-    if (!datos?.concesiones.length) {
-      return (
-        <EmptyState
-          icon="search_off"
-          titulo={conFiltros ? 'No hay concesiones con esos datos' : 'Todavía no hay concesiones'}
-          descripcion={conFiltros ? 'Pruebe con otros datos o limpie los filtros.' : 'Las concesiones aparecen acá desde que se inicia el alta o se migra el padrón.'}
-          className="m-6"
-        />
-      )
-    }
-    return (
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-275 text-left text-sm">
-          <thead className="bg-slate-50 text-xs font-semibold tracking-wide text-slate-500 uppercase dark:bg-slate-800/60 dark:text-slate-400">
-            <tr>
-              <th className="px-4 py-3">Concesión</th>
-              <th className="px-4 py-3">Titular</th>
-              <th className="px-4 py-3">Ubicación</th>
-              <th className="px-4 py-3">Inmueble</th>
-              <th className="px-4 py-3">Usos y caudal</th>
-              <th className="px-4 py-3">Expediente</th>
-              <th className="px-4 py-3 text-right">Acciones</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
-            {datos.concesiones.map((c) => (
-              <FilaConcesion key={c.id} c={c} onFicha={() => onFicha(c.id)} onExpediente={(ruta) => navigate(ruta)} />
-            ))}
-          </tbody>
-        </table>
-      </div>
-    )
-  }
-
-  return (
-    <Card>
-      <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-6 py-4 dark:border-slate-700">
-        <div>
-          <h3 className="font-bold text-slate-900 dark:text-white">Resultados</h3>
-          <p className="text-xs text-slate-500 dark:text-slate-400">{datos ? `${datos.total} concesi${datos.total === 1 ? 'ón' : 'ones'}` : '…'}</p>
-        </div>
-        <div className="flex items-center gap-3">
-          {busqueda.isFetching && !busqueda.isPending && <Spinner className="size-4 text-primary" />}
-          <Button
-            size="sm"
-            variant="secondary"
-            iconLeft="download"
-            disabled={!datos?.total}
-            title="Todas las concesiones de la búsqueda (no solo esta página), con las columnas que elija"
-            onClick={() => setExportar(true)}
-          >
-            Exportar a Excel
-          </Button>
-        </div>
-      </div>
-      <ExportarConcesionesDialog open={exportar} onClose={() => setExportar(false)} filtros={filtros} total={datos?.total ?? 0} />
-      {datos?.datosSensiblesOcultos && (
-        <Alert tone="info" className="mx-6 mt-4">
-          Los documentos se muestran parcialmente: su usuario no tiene permiso para ver datos sensibles.
-        </Alert>
-      )}
-      {tabla()}
-      {datos && datos.total > CONCESIONES_POR_PAGINA && (
-        <div className="flex items-center justify-between gap-3 border-t border-slate-200 px-6 py-3 text-sm dark:border-slate-700">
-          <span className="text-slate-500 dark:text-slate-400">
-            Página {pagina} de {paginas}
-          </span>
-          <div className="flex gap-2">
-            <Button size="sm" variant="secondary" iconLeft="arrow_back" disabled={pagina <= 1} onClick={() => setPagina((p) => p - 1)}>
-              Anterior
-            </Button>
-            <Button size="sm" variant="secondary" iconRight="arrow_forward" disabled={pagina >= paginas} onClick={() => setPagina((p) => p + 1)}>
-              Siguiente
-            </Button>
-          </div>
-        </div>
-      )}
-    </Card>
-  )
-}
-
-function FilaConcesion({ c, onFicha, onExpediente }: { c: ConcesionEncontrada; onFicha: () => void; onExpediente: (ruta: string) => void }) {
-  const { puede } = useSesion()
-  const rutaExpediente = c.expediente && RUTA_EXPEDIENTE[c.expediente.tipoTramite]?.(c.expediente.id)
-  // Editar: corregir los datos del alta, con «Corregir datos de altas» (queda en la tabla de modificaciones).
-  const rutaEditar =
-    c.expediente && c.expediente.tipoTramite === 'ALTA_CONCESION' && puede('ALTA_CORREGIR') && admiteCorreccionEn(c.expediente.etapa, c.expediente.estado)
-      ? ROUTES.tramites.altaConcesion.correccion(c.expediente.id)
-      : null
-  const sub = 'block text-xs text-slate-500 dark:text-slate-400'
-  return (
-    <tr className="align-top hover:bg-slate-50 dark:hover:bg-slate-800/40">
-      <td className="px-4 py-3">
-        <span className="block font-semibold tabular-nums">{c.numero ?? <span className="font-normal text-slate-400">Sin número</span>}</span>
-        <span className="mt-1 flex flex-wrap gap-1">
-          <EtiquetaEstado nombre={c.estadoNombre} color={c.estadoColor} />
-          {c.conDeuda && <EtiquetaEstado nombre="Con deuda" color="rojo" />}
-        </span>
-        {c.resolucion && <span className={sub}>Res. {c.resolucion}</span>}
-      </td>
-      <td className="px-4 py-3">
-        {c.titular ?? <Vacio />}
-        {c.cantidadTitulares > 1 && <span className={sub}>y {c.cantidadTitulares - 1} más</span>}
-        {c.documento && <span className={cn(sub, 'tabular-nums')}>{c.documento}</span>}
-      </td>
-      <td className="px-4 py-3">
-        {c.departamento ? (
-          <>
-            {c.localidad}
-            <span className={sub}>
-              {c.departamento} · Distrito {c.distrito}
-            </span>
-          </>
-        ) : (
-          <Vacio />
-        )}
-      </td>
-      <td className="px-4 py-3 tabular-nums">
-        {c.padron || c.matricula ? (
-          <>
-            {c.padron ? `Padrón ${c.padron}` : <Vacio />}
-            {c.matricula && <span className={sub}>Matrícula {c.matricula}</span>}
-            {c.superficieHa !== null && <span className={sub}>{c.superficieHa.toLocaleString('es-AR')} ha (polígono)</span>}
-          </>
-        ) : (
-          <Vacio />
-        )}
-      </td>
-      <td className="px-4 py-3">
-        {c.usos ?? <Vacio />}
-        {c.caudalAsignado !== null && <span className={cn(sub, 'tabular-nums')}>{c.caudalAsignado.toLocaleString('es-AR')} l/s</span>}
-      </td>
-      <td className="px-4 py-3 whitespace-nowrap tabular-nums">{c.expediente?.numero ?? <span className="text-slate-400" title="Concesión migrada del padrón anterior">Migrada</span>}</td>
-      <td className="px-4 py-3">
-        <div className="flex justify-end gap-2">
-          <Button size="sm" variant="secondary" iconLeft="info" onClick={onFicha}>
-            Ficha
-          </Button>
-          {rutaEditar && (
-            <Button size="sm" variant="secondary" iconLeft="edit_note" title="Corregir los datos del alta (queda en la tabla de modificaciones)" onClick={() => onExpediente(rutaEditar)}>
-              Editar
-            </Button>
-          )}
-          {rutaExpediente && (
-            <Button size="sm" variant="ghost" iconLeft="folder_open" onClick={() => onExpediente(rutaExpediente)}>
-              Expediente
-            </Button>
-          )}
-        </div>
-      </td>
-    </tr>
   )
 }
 

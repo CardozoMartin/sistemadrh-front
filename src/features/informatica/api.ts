@@ -1,5 +1,6 @@
 // ABM de usuarios y matriz de roles y permisos (backend real; solo administradores).
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { Pagina } from '@/components/buscador/tipos'
 import { backend } from '@/services/api/backend'
 
 export interface UsuarioListado {
@@ -39,7 +40,7 @@ export interface UsuarioDatos {
   permisos?: string[]
 }
 
-export interface FiltrosUsuarios {
+export type FiltrosUsuarios = {
   texto?: string
   oficina?: string
   estado?: 'activos' | 'baja' | 'todos'
@@ -68,6 +69,23 @@ const claves = {
 }
 
 const sinVacios = (f: object) => Object.fromEntries(Object.entries(f).filter(([, v]) => v !== undefined && v !== ''))
+
+/** Valor del filtro de oficina para los usuarios sin oficina (administradores). */
+export const SIN_OFICINA = '-'
+
+/** Raíz del buscador de usuarios: cuelga del listado, así cada acción del ABM lo refresca. */
+export const CLAVE_BUSCADOR_USUARIOS = [...claves.todosLosUsuarios, 'buscador'] as const
+
+/**
+ * Los usuarios para el buscador común. El backend los devuelve todos juntos (son pocos): van en
+ * una sola página. «Sin oficina» se filtra acá: el backend filtra por una oficina concreta.
+ */
+export async function buscarUsuarios(f: FiltrosUsuarios): Promise<Pagina<UsuarioListado>> {
+  const sinOficina = f.oficina === SIN_OFICINA
+  const { data } = await backend.get<UsuarioListado[]>('/usuarios', { params: sinVacios({ ...f, texto: f.texto?.trim(), oficina: sinOficina ? undefined : f.oficina }) })
+  const items = sinOficina ? data.filter((u) => !u.oficina) : data
+  return { total: items.length, pagina: 1, porPagina: items.length, items }
+}
 
 export function useUsuarios(f: FiltrosUsuarios) {
   return useQuery({ queryKey: claves.usuarios(f), queryFn: async () => (await backend.get<UsuarioListado[]>('/usuarios', { params: sinVacios(f) })).data })
