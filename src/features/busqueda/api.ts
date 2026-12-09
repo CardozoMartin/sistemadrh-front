@@ -1,10 +1,10 @@
 // Búsqueda general de expedientes (backend real: GET /expedientes/buscar). Cualquier trámite,
 // en curso o terminado, con dónde está y de qué oficina vino.
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import type { Pagina } from '@/components/buscador/tipos'
 import { ROUTES } from '@/config/routes'
 import { backend } from '@/services/api/backend'
 
-export interface FiltrosExpedientes {
+export type FiltrosExpedientes = {
   /** N° de expediente (123 o 123/332-2026), nombre o documento del titular. */
   texto?: string
   tipoTramite?: string
@@ -14,7 +14,6 @@ export interface FiltrosExpedientes {
   oficina?: string
   desde?: string
   hasta?: string
-  pagina?: number
 }
 
 export interface ExpedienteEncontrado {
@@ -48,15 +47,13 @@ export interface ResultadoBusqueda {
 
 export const POR_PAGINA = 25
 
-async function buscarExpedientes(f: FiltrosExpedientes): Promise<ResultadoBusqueda> {
-  const params = Object.fromEntries(Object.entries({ ...f, porPagina: POR_PAGINA }).filter(([, v]) => v !== undefined && v !== ''))
-  const { data } = await backend.get<ResultadoBusqueda>('/expedientes/buscar', { params })
-  return data
-}
+/** Raíz de la búsqueda: invalidarla la refresca (ej: después de cargar el padrón). */
+export const CLAVE_BUSQUEDA = ['backend', 'expedientes', 'buscar'] as const
 
-/** Mientras se escribe se sigue mostrando el resultado anterior (sin parpadeo). */
-export function useBuscarExpedientes(f: FiltrosExpedientes) {
-  return useQuery({ queryKey: ['backend', 'expedientes', 'buscar', f], queryFn: () => buscarExpedientes(f), placeholderData: keepPreviousData })
+/** Una página de la búsqueda general (el buscador común pide las siguientes al bajar). */
+export async function buscarExpedientes(f: FiltrosExpedientes, pagina: number): Promise<Pagina<ExpedienteEncontrado>> {
+  const { data } = await backend.get<ResultadoBusqueda>('/expedientes/buscar', { params: { ...f, pagina, porPagina: POR_PAGINA } })
+  return { total: data.total, pagina: data.pagina, porPagina: data.porPagina, items: data.expedientes }
 }
 
 /**

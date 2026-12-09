@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
+import { Buscador } from '@/components/buscador/Buscador'
+import type { DefFiltro } from '@/components/buscador/tipos'
 import { Alert, EmptyState, ErrorState, LoadingState } from '@/components/feedback/States'
-import { Input, Select } from '@/components/form'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
@@ -12,12 +13,14 @@ import { cn } from '@/lib/cn'
 import { fechaHora } from '@/lib/fechas'
 import { mensajeDeError } from '@/services/api/errors'
 import {
+  buscarUsuarios,
+  CLAVE_BUSCADOR_USUARIOS,
   permisosDeOficina,
+  SIN_OFICINA,
   plantillaDe,
   useAccionUsuario,
   useMatrizPermisos,
   useUsuario,
-  useUsuarios,
   usuariosApi,
   type ConClaveTemporal,
   type FiltrosUsuarios,
@@ -27,9 +30,6 @@ import {
 import { ListaDoblePermisos } from '../components/ListaDoblePermisos'
 import { UsuarioDialog } from '../components/UsuarioDialog'
 import { datosDelUsuario, mismosPermisos } from '../usuarios'
-
-/** Valor del filtro de oficina para los usuarios sin oficina (administradores). */
-const SIN_OFICINA = '-'
 
 function Etiqueta({ tono, children }: { tono: 'verde' | 'gris' | 'ambar' | 'rojo' | 'azul'; children: string }) {
   const clases = {
@@ -90,17 +90,27 @@ function ClaveTemporalDialog({ dato, onCerrar }: { dato: ConClaveTemporal; onCer
  */
 export default function UsuariosPage() {
   const { usuario: yo } = useSesion()
-  const [f, setF] = useState<FiltrosUsuarios>({ estado: 'activos' })
-  const [texto, setTexto] = useState('')
-  useEffect(() => {
-    const t = setTimeout(() => setF((x) => ({ ...x, texto: texto.trim() || undefined })), 300)
-    return () => clearTimeout(t)
-  }, [texto])
-  // «Sin oficina» se filtra acá: el backend filtra por una oficina concreta.
-  const [oficina, setOficina] = useState('')
-  const usuarios = useUsuarios({ ...f, oficina: oficina && oficina !== SIN_OFICINA ? oficina : undefined })
-  const lista = (usuarios.data ?? []).filter((u) => oficina !== SIN_OFICINA || !u.oficina)
   const matriz = useMatrizPermisos()
+  const filtros: DefFiltro<FiltrosUsuarios>[] = [
+    {
+      campo: 'oficina',
+      etiqueta: 'Oficina',
+      tipo: 'lista',
+      placeholder: 'Todas las oficinas',
+      opciones: [...(matriz.data?.oficinas ?? []).map((o) => ({ value: o.codigo, label: o.nombre })), { value: SIN_OFICINA, label: 'Sin oficina' }],
+    },
+    {
+      campo: 'estado',
+      etiqueta: 'Estado',
+      tipo: 'lista',
+      placeholder: null,
+      opciones: [
+        { value: 'activos', label: 'Activos' },
+        { value: 'baja', label: 'De baja' },
+        { value: 'todos', label: 'Todos' },
+      ],
+    },
+  ]
 
   const [elegidoId, setElegidoId] = useState<string | null>(null)
   /** Los permisos que se están armando para el elegido (null: sin cambios). */
@@ -155,41 +165,6 @@ export default function UsuariosPage() {
     )
   }
 
-  function listado() {
-    if (usuarios.isPending) return <LoadingState mensaje="Cargando usuarios…" className="py-10" />
-    if (usuarios.isError) return <ErrorState error={usuarios.error} onRetry={() => void usuarios.refetch()} reintentando={usuarios.isFetching} className="m-4" />
-    if (!lista.length) return <EmptyState icon="person_search" titulo="No hay usuarios con esos filtros" className="m-4" />
-    return (
-      <ul className="max-h-[38rem] divide-y divide-slate-200 overflow-y-auto dark:divide-slate-700">
-        {lista.map((u) => (
-          <li key={u.id}>
-            <button
-              type="button"
-              onClick={() => elegir(u)}
-              aria-current={u.id === elegidoId}
-              className={cn(
-                'flex w-full items-start justify-between gap-3 px-4 py-3 text-left text-sm',
-                u.id === elegidoId ? 'bg-primary/10' : 'hover:bg-slate-50 dark:hover:bg-slate-800/40',
-                !u.activo && 'text-slate-400',
-              )}
-            >
-              <span className="min-w-0">
-                <span className="block truncate font-medium">
-                  {u.apellido}, {u.nombre}
-                </span>
-                <span className="block truncate text-xs text-slate-500 dark:text-slate-400">
-                  <span className="font-mono">{u.legajo}</span> · {u.esAdministrador ? 'Administrador' : (u.oficina?.nombre ?? 'Sin oficina')}
-                  {u.rol && !u.esAdministrador ? ` · ${u.rol.nombre}` : ''}
-                </span>
-              </span>
-              <Estado u={u} />
-            </button>
-          </li>
-        ))}
-      </ul>
-    )
-  }
-
   return (
     <>
       <PageHeader
@@ -209,34 +184,38 @@ export default function UsuariosPage() {
       )}
 
       <div className="grid items-start gap-6 lg:grid-cols-[22rem_1fr]">
-        <Card>
-          <div className="flex flex-col gap-3 border-b border-slate-200 p-4 dark:border-slate-700">
-            <Input icon="search" placeholder="Legajo, apellido, nombre o email…" value={texto} onChange={(e) => setTexto(e.target.value)} aria-label="Buscar usuario" />
-            <div className="grid grid-cols-2 gap-3">
-              <Select
-                aria-label="Oficina"
-                placeholder="Todas las oficinas"
-                options={[...(matriz.data?.oficinas ?? []).map((o) => ({ value: o.codigo, label: o.nombre })), { value: SIN_OFICINA, label: 'Sin oficina' }]}
-                value={oficina}
-                onChange={(e) => setOficina(e.target.value)}
-              />
-              <Select
-                aria-label="Estado"
-                options={[
-                  { value: 'activos', label: 'Activos' },
-                  { value: 'baja', label: 'De baja' },
-                  { value: 'todos', label: 'Todos' },
-                ]}
-                value={f.estado ?? 'activos'}
-                onChange={(e) => setF((x) => ({ ...x, estado: e.target.value as FiltrosUsuarios['estado'] }))}
-              />
-            </div>
+        <Buscador
+          compacto
+          clave={CLAVE_BUSCADOR_USUARIOS}
+          consulta={buscarUsuarios}
+          idDe={(u) => u.id}
+          filtrosIniciales={{ estado: 'activos' }}
+          textoPrincipal={{ campo: 'texto', placeholder: 'Legajo, apellido, nombre o email…' }}
+          filtros={filtros}
+          pieFiltros={
             <Button iconLeft="person_add" onClick={() => descartarCambios() && setEditando('nuevo')} disabled={!matriz.data}>
               Nuevo usuario
             </Button>
-          </div>
-          {listado()}
-        </Card>
+          }
+          item={(u) => (
+            <span className={cn('flex items-start justify-between gap-3', !u.activo && 'text-slate-400')}>
+              <span className="min-w-0">
+                <span className="block truncate font-medium">
+                  {u.apellido}, {u.nombre}
+                </span>
+                <span className="block truncate text-xs text-slate-500 dark:text-slate-400">
+                  <span className="font-mono">{u.legajo}</span> · {u.esAdministrador ? 'Administrador' : (u.oficina?.nombre ?? 'Sin oficina')}
+                  {u.rol && !u.esAdministrador ? ` · ${u.rol.nombre}` : ''}
+                </span>
+              </span>
+              <Estado u={u} />
+            </span>
+          )}
+          elegido={elegidoId}
+          alElegir={elegir}
+          unidad={['usuario', 'usuarios']}
+          vacio={{ icono: 'person_search', conFiltros: 'No hay usuarios con esos filtros', sinFiltros: 'No hay usuarios con esos filtros' }}
+        />
 
         {elegidoId && consultaElegido.isPending ? (
           <LoadingState mensaje="Cargando el usuario…" />

@@ -1,10 +1,11 @@
 // Consulta de concesiones de Catastro (backend real): GET /concesiones/filtros, /concesiones/buscar
 // y /concesiones/:id. Las opciones de los filtros salen de los catálogos de la base.
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import type { Pagina } from '@/components/buscador/tipos'
 import { backend } from '@/services/api/backend'
 
 /** Filtros de la búsqueda (todos optativos, se combinan). Los ids son los del catálogo. */
-export interface FiltrosConcesiones {
+export type FiltrosConcesiones = {
   texto?: string
   numeroConcesion?: string
   numeroDesde?: string
@@ -180,7 +181,17 @@ export interface OpcionesExportar {
   detalle: boolean
 }
 
+/** Raíz de las búsquedas de concesiones: invalidarla las refresca. */
+export const CLAVE_CONCESIONES = ['backend', 'concesiones', 'buscar'] as const
+
+/** Una página de la consulta de concesiones (el buscador común pide las siguientes al bajar). */
+export async function buscarConcesiones(f: FiltrosConcesiones, pagina: number): Promise<Pagina<ConcesionEncontrada>> {
+  const r = await datos(backend.get<ResultadoConcesiones>('/concesiones/buscar', { params: { ...f, pagina, porPagina: CONCESIONES_POR_PAGINA } }))
+  return { total: r.total, pagina: r.pagina, porPagina: r.porPagina, items: r.concesiones, datosSensiblesOcultos: r.datosSensiblesOcultos }
+}
+
 /**
+ * Con páginas (Anterior / Siguiente): el motor de búsqueda de los trámites.
  * Mientras se escribe se sigue mostrando el resultado anterior (sin parpadeo).
  * Con `f` en null no pide nada (el motor de búsqueda de los trámites espera a que se busque).
  */
