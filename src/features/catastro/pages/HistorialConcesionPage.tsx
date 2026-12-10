@@ -19,6 +19,7 @@ import { useDominio } from '@/hooks/useDominio'
 import { cn } from '@/lib/cn'
 import { esNoEncontrado } from '@/services/api/errors'
 import type { Expediente } from '@/types/domain'
+import { RAYADO_BAJA_CSS } from '@/features/visor/estilos'
 
 function Seccion({ titulo, icono, children, className }: { titulo: string; icono: string; children: ReactNode; className?: string }) {
   return (
@@ -80,7 +81,7 @@ export default function HistorialConcesionPage() {
             className={cn(
               'rounded-full px-3 py-1 text-xs font-semibold',
               baja
-                ? 'bg-red-50 text-red-700 dark:bg-red-500/15 dark:text-red-300'
+                ? 'border border-dashed border-zinc-800 bg-zinc-700 text-white dark:border-zinc-300 dark:bg-zinc-600'
                 : subdivision
                   ? 'bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-200'
                   : 'bg-green-50 text-green-700 dark:bg-green-500/15 dark:text-green-300',
@@ -93,9 +94,12 @@ export default function HistorialConcesionPage() {
 
       <div className="flex flex-col gap-6">
         {baja && (
-          <div className="flex items-start gap-3 rounded-lg border border-red-200 bg-red-50 p-4 text-sm dark:border-red-500/30 dark:bg-red-500/10">
-            <Icon name="block" className="text-red-600" />
-            <div className="text-red-800 dark:text-red-200">
+          <div
+            className="flex items-start gap-3 rounded-lg border-2 border-dashed border-zinc-700 bg-zinc-200 p-4 text-sm dark:border-zinc-400 dark:bg-zinc-800"
+            style={{ backgroundImage: RAYADO_BAJA_CSS }}
+          >
+            <Icon name="block" className="text-zinc-800 dark:text-zinc-200" />
+            <div className="rounded bg-white/85 px-2 py-1 text-zinc-900 dark:bg-zinc-900/85 dark:text-zinc-100">
               <p>
                 <strong>Concesión anulada</strong> el {formatearFecha(baja.fecha)} por el expediente{' '}
                 <Link to={ROUTES.expediente(baja.expedienteId)} className="font-semibold underline">

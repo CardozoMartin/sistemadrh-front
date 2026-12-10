@@ -3,7 +3,7 @@ import { Icon } from '@/components/ui/Icon'
 import { cn } from '@/lib/cn'
 import { storage } from '@/lib/storage'
 import { CRITERIOS, type CriterioColor, type ItemLeyenda as ItemDeLeyenda } from '../colores'
-import { COLOR_POZO_A_REVISAR, COLOR_POZO_OFICIO, ESTADOS_POZO, formatoHa, TIPOS_PUNTO, ZOOM_ETIQUETAS } from '../estilos'
+import { COLOR_BAJA, RAYADO_BAJA_CSS, COLOR_POZO_A_REVISAR, COLOR_POZO_OFICIO, esConcesionDeBaja, ESTADOS_POZO, formatoHa, TIPOS_PUNTO, ZOOM_ETIQUETAS } from '../estilos'
 import { SERVICIOS_WMS, urlLeyenda, type EstadoWms, type ServicioWms, type TemaWms } from '../capasWms'
 import { CAPAS_DRH, type CapaDrh, type EstadoDrh } from '../capasDrh'
 import { FUENTES, SECCIONES, type CapaBase, type RefCapa, type SeccionCatalogo } from '../catalogo'
@@ -303,7 +303,13 @@ export function PanelCapas(props: Props) {
                   else ocultos.add(item.valor)
                   onFiltrar({ ...filtros, ocultos })
                 }}
-                muestra={<span className="size-3.5 shrink-0 rounded-sm border-2" style={{ borderColor: item.color, backgroundColor: `${item.color}55` }} />}
+                muestra={
+                  esConcesionDeBaja(item.valor) ? (
+                    <span className="size-3.5 shrink-0 rounded-sm border-2 border-dashed" style={{ borderColor: COLOR_BAJA, backgroundImage: RAYADO_BAJA_CSS }} />
+                  ) : (
+                    <span className="size-3.5 shrink-0 rounded-sm border-2" style={{ borderColor: item.color, backgroundColor: `${item.color}55` }} />
+                  )
+                }
                 texto={item.nombre}
                 cantidad={item.cantidad}
               />

@@ -1,11 +1,25 @@
 import type { EstadoConcesionGeo, EstadoPozo, TipoPunto } from './types'
 
+/**
+ * Lo dado de baja (concesiones anuladas, pozos en baja) se sigue dibujando para que se vea que
+ * existió, pero distinguido: gris oscuro, borde punteado y relleno rayado, debajo de lo activo.
+ */
+export const COLOR_BAJA = '#27272a'
+export const PUNTEADO_BAJA = '5 5'
+/** id del patrón SVG del rayado (lo define MapaConcesiones); se usa como fillColor: `url(#…)`. */
+export const RAYADO_BAJA_ID = 'visor-rayado-baja'
+/** El mismo rayado en CSS, para las muestras de la leyenda y el historial. */
+export const RAYADO_BAJA_CSS = `repeating-linear-gradient(45deg, ${COLOR_BAJA} 0 3px, ${COLOR_BAJA}4d 3px 8px)`
+export const esConcesionDeBaja = (estado: string) => estado === 'ANULADA'
+export const esPozoDeBaja = (estado: string) => estado === 'BAJA'
+
 /** Color y nombre de cada estado: los usan el mapa, la lista y la leyenda. */
 export const ESTADOS: Record<EstadoConcesionGeo, { nombre: string; color: string }> = {
   EN_TRAMITE: { nombre: 'En trámite', color: '#f59e0b' },
   VIGENTE: { nombre: 'Vigente', color: '#16a34a' },
   MODIFICADA: { nombre: 'Modificada', color: '#137fec' },
   ARCHIVADA: { nombre: 'Archivada', color: '#64748b' },
+  ANULADA: { nombre: 'Anulada (baja)', color: COLOR_BAJA },
 }
 
 /** Nombre de la oficina en que está un expediente (la ficha y el criterio «Etapa del expediente»). */
@@ -44,7 +58,7 @@ export const ESTADOS_POZO: Record<EstadoPozo, { nombre: string; color: string }>
   EN_USO: { nombre: 'En uso', color: '#0284c7' },
   PARADO: { nombre: 'Parado', color: '#d97706' },
   FUERA_DE_SERVICIO: { nombre: 'Fuera de servicio', color: '#64748b' },
-  BAJA: { nombre: 'Baja', color: '#94a3b8' },
+  BAJA: { nombre: 'Baja', color: COLOR_BAJA },
 }
 export const colorPozo = (estado: string) => ESTADOS_POZO[estado as EstadoPozo]?.color ?? '#0284c7'
 export const nombreEstadoPozo = (estado: string) => ESTADOS_POZO[estado as EstadoPozo]?.nombre ?? estado

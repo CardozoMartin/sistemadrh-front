@@ -5,7 +5,7 @@ import type { FeatureCollection, Geometry, MultiPolygon } from 'geojson'
 import { ponerFondoVisor } from '@/components/map/fondos'
 import { CENTRO_TUCUMAN, puntoEtiqueta, type LatLng } from '@/lib/geo'
 import { aPosgar, formatearPosgar } from '@/lib/posgar'
-import { COLOR_COMPARACION, COLOR_POZO_A_REVISAR, COLOR_POZO_OFICIO, DISTANCIA_MAX_PUNTO_M, TIPOS_PUNTO, ZOOM_ETIQUETAS, colorPozo, formatoHa, formatoNumero, nombreEstado, nombreEstadoPozo, tituloConcesion } from '../estilos'
+import { COLOR_BAJA, COLOR_COMPARACION, COLOR_POZO_A_REVISAR, COLOR_POZO_OFICIO, DISTANCIA_MAX_PUNTO_M, PUNTEADO_BAJA, RAYADO_BAJA_ID, TIPOS_PUNTO, ZOOM_ETIQUETAS, colorPozo, esConcesionDeBaja, esPozoDeBaja, formatoHa, formatoNumero, nombreEstado, nombreEstadoPozo, tituloConcesion } from '../estilos'
 import { capaFija, capasActivas, consultar, SERVICIOS_WMS, type EstadoWms, type ObjetoConsultado, type ServicioWms } from '../capasWms'
 import { CAPAS_DRH, camposDe, type CapaDrh, type TipoCapaDrh } from '../capasDrh'
 import { claveOpacidadDrh, claveOpacidadWms, CLAVE_RELLENO_CONCESIONES, opacidadDe, RELLENO_CONCESIONES, type Opacidades } from '../preferencias'
@@ -114,6 +114,8 @@ function htmlObjetoDrh(capa: CapaDrh, p: Record<string, unknown>) {
  * <canvas>) y en SVG, para que los clics donde no hay nada de estas capas lleguen al canvas de abajo.
  */
 const PANEL_DRH = 'capasDrh'
+/** Panel del rayado de las concesiones anuladas (debajo de las concesiones, sin eventos). */
+const PANEL_RAYADO = 'rayadoBajas'
 
 /** Estilo de un objeto de una capa del GeoServer con la opacidad elegida para la capa (1 = la de fábrica). */
 /**
@@ -214,6 +216,16 @@ export function MapaConcesiones(props: Props) {
   rellenoActual.current = relleno
   /** Relleno de una concesión: la seleccionada, un poco más marcada. */
   const rellenoDe = (elegida: boolean) => (elegida ? Math.min(1, rellenoActual.current + 0.2) : rellenoActual.current)
+  /** Concesiones anuladas (ids): se dibujan con el estilo de baja, sea cual sea el criterio de color. */
+  const deBaja = useRef(new Set<number>())
+  /**
+   * Rayado de las anuladas. El mapa dibuja en canvas (no admite patrones), así que el rayado va
+   * en SVG, en un panel debajo del canvas y sin eventos: el clic y el tooltip siguen en el canvas.
+   */
+  const capaRayado = useRef<L.GeoJSON | null>(null)
+  const rendererRayado = useRef<L.SVG | null>(null)
+  /** Grosor y relleno de una concesión, elegida o no. La de baja, con el mismo relleno que las activas (y el rayado debajo). */
+  const trazoDe = (id: number, elegida: boolean) => ({ weight: elegida ? 4.5 : deBaja.current.has(id) ? 3 : 2.5, fillOpacity: rellenoDe(elegida) })
   const rendererDrh = useRef<L.SVG | null>(null)
   const wmsActual = useRef(wms)
   wmsActual.current = wms
@@ -250,6 +262,11 @@ export function MapaConcesiones(props: Props) {
     panelDrh.style.zIndex = '450'
     panelDrh.style.pointerEvents = 'none'
     rendererDrh.current = L.svg({ pane: PANEL_DRH })
+    // Panel del rayado de las anuladas: debajo de las concesiones (overlayPane, zIndex 400).
+    const panelRayado = m.createPane(PANEL_RAYADO)
+    panelRayado.style.zIndex = '399'
+    panelRayado.style.pointerEvents = 'none'
+    rendererRayado.current = L.svg({ pane: PANEL_RAYADO })
     m.attributionControl.setPrefix('<a href="https://leafletjs.com" target="_blank" rel="noreferrer">Leaflet</a>')
     // Clic fuera de un polígono: quita la selección (salvo que se esté midiendo) y consulta las
     // capas de otros organismos que se ven (ej: padrón y nomenclatura de la parcela de Catastro).
@@ -289,6 +306,8 @@ export function MapaConcesiones(props: Props) {
       capasWms.current.clear()
       dibujadasDrh.current.clear()
       rendererDrh.current = null
+      capaRayado.current = null
+      rendererRayado.current = null
       consulta.current.control?.abort()
       consulta.current = { globo: null, resaltado: null, control: null }
       capaFondo.current = null
@@ -303,14 +322,22 @@ export function MapaConcesiones(props: Props) {
     const m = mapa.current
     if (!m) return
     capa.current?.remove()
+    capaRayado.current?.remove()
+    capaRayado.current = null
     marcadores.current?.remove()
     porId.current.clear()
+    deBaja.current = new Set(concesiones.filter((f) => esConcesionDeBaja(f.properties.estado)).map((f) => f.properties.concesion_id))
     const grupo = L.layerGroup()
 
     const geo = L.geoJSON(concesiones, {
       style: (f) => {
-        const color = f ? colorDe(f.properties) : '#64748b'
-        return { color, weight: 2.5, opacity: 1, fillColor: color, fillOpacity: rellenoDe(f?.properties.concesion_id === seleccionada) }
+        if (!f) return { color: '#64748b' }
+        const elegida = f.properties.concesion_id === seleccionada
+        if (deBaja.current.has(f.properties.concesion_id)) {
+          return { color: COLOR_BAJA, opacity: 1, dashArray: PUNTEADO_BAJA, fillColor: COLOR_BAJA, ...trazoDe(f.properties.concesion_id, elegida) }
+        }
+        const color = colorDe(f.properties)
+        return { color, opacity: 1, fillColor: color, ...trazoDe(f.properties.concesion_id, elegida) }
       },
       onEachFeature: (f: ConcesionGeo, layer) => {
         const p = f.properties
@@ -324,7 +351,11 @@ export function MapaConcesiones(props: Props) {
         layer.bindTooltip(tooltip, { sticky: true }).on('click', alHacerClic)
 
         // Marcador en el centro de la parcela, para cuando el mapa está alejado.
-        L.circleMarker((layer as L.Polygon).getBounds().getCenter(), { radius: 5, color: '#fff', weight: 1.5, fillColor: colorDe(p), fillOpacity: 0.95 })
+        const centro = (layer as L.Polygon).getBounds().getCenter()
+        const estiloCentro: L.CircleMarkerOptions = deBaja.current.has(p.concesion_id)
+          ? { radius: 5, color: COLOR_BAJA, weight: 2, dashArray: '2 2', fillColor: '#fff', fillOpacity: 0.6 }
+          : { radius: 5, color: '#fff', weight: 1.5, fillColor: colorDe(p), fillOpacity: 0.95 }
+        L.circleMarker(centro, estiloCentro)
           .bindTooltip(tooltip)
           .on('click', alHacerClic)
           .addTo(grupo)
@@ -338,10 +369,20 @@ export function MapaConcesiones(props: Props) {
       return texto && lugar ? [{ ...lugar, texto, anchoTexto: anchoDeTexto(texto) }] : []
     })
     dibujarEtiquetas()
+    const anuladas = concesiones.filter((f) => deBaja.current.has(f.properties.concesion_id))
+    if (anuladas.length && rendererRayado.current) {
+      capaRayado.current = L.geoJSON(anuladas, {
+        interactive: false,
+        style: { renderer: rendererRayado.current, pane: PANEL_RAYADO, stroke: false, fillColor: `url(#${RAYADO_BAJA_ID})`, fillOpacity: 1 },
+      })
+    }
     if (capas.concesiones) {
+      capaRayado.current?.addTo(m)
       geo.addTo(m)
       if (m.getZoom() < ZOOM_MARCADORES) grupo.addTo(m)
     }
+    // Las anuladas, debajo de las activas (la parcela pudo volver a concederse).
+    deBaja.current.forEach((id) => porId.current.get(id)?.bringToBack())
     capaCauces.current?.bringToBack()
     pozosAlFrente()
     capaComparacion.current?.bringToFront()
@@ -372,7 +413,11 @@ export function MapaConcesiones(props: Props) {
       const aRevisar = p.dentro_de_concesion === false
       const oficio = p.origen === 'OFICIO'
       const borde = aRevisar ? COLOR_POZO_A_REVISAR : oficio ? COLOR_POZO_OFICIO : '#fff'
-      L.circleMarker([lat, lng], { radius: oficio ? 7 : 6, color: borde, weight: aRevisar || oficio ? 3 : 2, fillColor: colorPozo(p.estado), fillOpacity: 1 })
+      // Pozo dado de baja: se sigue viendo, gris sombreado y con borde punteado.
+      const estilo: L.CircleMarkerOptions = esPozoDeBaja(p.estado)
+        ? { radius: 6, color: '#fff', weight: 2, fillColor: COLOR_BAJA, fillOpacity: 1 }
+        : { radius: oficio ? 7 : 6, color: borde, weight: aRevisar || oficio ? 3 : 2, fillColor: colorPozo(p.estado), fillOpacity: 1 }
+      L.circleMarker([lat, lng], estilo)
         .bindTooltip(tooltipPozo(p))
         .on('click', (e: L.LeafletMouseEvent) => {
           if (midiendo.current) return
@@ -552,7 +597,7 @@ export function MapaConcesiones(props: Props) {
         for (const e of etiquetas) e.setOpacity(opacidad)
       }
     }
-    porId.current.forEach((layer, id) => layer.setStyle({ fillOpacity: rellenoDe(id === seleccionada) }))
+    porId.current.forEach((layer, id) => layer.setStyle({ fillOpacity: trazoDe(id, id === seleccionada).fillOpacity }))
   }, [opacidades])
 
   /** Quita el globo y el resaltado de la consulta anterior, y cancela la que esté en curso. */
@@ -679,7 +724,7 @@ export function MapaConcesiones(props: Props) {
     if (!m) return
     porId.current.forEach((layer, id) => {
       const elegida = id === seleccionada
-      layer.setStyle({ weight: elegida ? 4.5 : 2.5, fillOpacity: rellenoDe(elegida) })
+      layer.setStyle(trazoDe(id, elegida))
       if (elegida) layer.bringToFront()
     })
     pozosAlFrente()
@@ -736,5 +781,18 @@ export function MapaConcesiones(props: Props) {
     }
   }, [marca])
 
-  return <div ref={contenedor} className="h-full w-full" />
+  return (
+    <>
+      {/* Patrón del rayado de las concesiones anuladas (lo usa capaRayado como fill). */}
+      <svg aria-hidden="true" width="0" height="0" style={{ position: 'absolute' }}>
+        <defs>
+          <pattern id={RAYADO_BAJA_ID} width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <rect width="8" height="8" fill={COLOR_BAJA} fillOpacity="0.3" />
+            <line x1="0" y1="0" x2="0" y2="8" stroke={COLOR_BAJA} strokeWidth="3" strokeOpacity="1" />
+          </pattern>
+        </defs>
+      </svg>
+      <div ref={contenedor} className="h-full w-full" />
+    </>
+  )
 }

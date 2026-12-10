@@ -42,7 +42,8 @@ export interface AtributosConcesion {
   publicacion_en: string | null
 }
 
-export type EstadoConcesionGeo = 'EN_TRAMITE' | 'VIGENTE' | 'MODIFICADA' | 'ARCHIVADA'
+/** ANULADA: dada de baja; se sigue dibujando (distinguida) para que se vea que existió. */
+export type EstadoConcesionGeo = 'EN_TRAMITE' | 'VIGENTE' | 'MODIFICADA' | 'ARCHIVADA' | 'ANULADA'
 
 export type ConcesionGeo = Feature<MultiPolygon, AtributosConcesion>
 export type CapaConcesiones = FeatureCollection<MultiPolygon, AtributosConcesion> & {
