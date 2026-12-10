@@ -41,8 +41,9 @@ const CLAVE_FONDO = 'drh_visor_fondo'
  * Visor cartográfico a pantalla completa, con la organización de los visores SIG del IGN:
  *   - Arriba a la izquierda: encabezado con el buscador. Debajo, la barra lateral que abre
  *     los paneles: catálogo de capas, mapas base, lista de concesiones, comparar un archivo y ayuda.
- *   - Arriba a la derecha: herramientas (vista inicial, ir a coordenada, medir distancia y
- *     área, pantalla completa, actualizar) y, debajo, la ficha de la concesión seleccionada.
+ *   - Arriba a la derecha: la columna de herramientas (vista inicial, ir a coordenada, medir
+ *     distancia y área, pantalla completa, actualizar) y, a su izquierda, la tarjeta de la
+ *     herramienta activa y la ficha de la concesión seleccionada.
  *   - Abajo: barra de estado con el sistema de referencia, la posición del cursor (lat/long y
  *     POSGAR), la escala y el zoom.
  *
@@ -52,7 +53,7 @@ const CLAVE_FONDO = 'drh_visor_fondo'
  * La concesión seleccionada queda en la URL (?concesion=ID), así se puede compartir el enlace.
  */
 export default function VisorPage() {
-  const { data, isLoading, isError, error, refetch, isFetching } = useCapaConcesiones()
+  const { data, isLoading, isError, error, refetch, isFetching, dataUpdatedAt } = useCapaConcesiones()
   const capaPozos = useCapaPozos()
   const capaPuntos = useCapaPuntos()
   const capaCauces = useCapaCauces()
@@ -302,6 +303,7 @@ export default function VisorPage() {
             {PANELES.map((p) => (
               <BotonIcono
                 solido
+                etiqueta="derecha"
                 key={p.id}
                 icono={p.icono}
                 titulo={p.titulo}
@@ -337,7 +339,7 @@ export default function VisorPage() {
       </div>
 
       {/* Derecha: herramientas, tarjeta de la herramienta activa y ficha de la concesión */}
-      <div className="pointer-events-none absolute top-[4.75rem] right-3 bottom-10 z-1000 flex flex-col items-end gap-2 sm:top-3">
+      <div className="pointer-events-none absolute top-[4.75rem] right-3 bottom-10 z-1000 flex flex-row-reverse items-start gap-2 sm:top-3">
         <div className="pointer-events-auto">
           <BarraHerramientas
             herramienta={herramienta}
@@ -354,21 +356,23 @@ export default function VisorPage() {
             }}
           />
         </div>
-        {herramienta === 'coordenada' && (
-          <div className="pointer-events-auto">
-            <IrACoordenada onIr={(lat, lng, texto) => setMarca({ lat, lng, texto, clave: Date.now() })} onCerrar={() => elegirHerramienta(null)} />
-          </div>
-        )}
-        {medicion && (
-          <div className="pointer-events-auto">
-            <TarjetaMedicion tipo={medicion.tipo} resultado={resultado} onNueva={() => elegirHerramienta(medicion.tipo)} onCerrar={() => elegirHerramienta(null)} />
-          </div>
-        )}
-        {ficha && (
-          <div className="pointer-events-auto min-h-0 overflow-y-auto rounded-lg">
-            <FichaConcesion concesion={ficha} pozos={pozosDeFicha} onCerrar={() => seleccionar(null)} />
-          </div>
-        )}
+        <div className="flex max-h-full min-h-0 min-w-0 flex-col items-end gap-2">
+          {herramienta === 'coordenada' && (
+            <div className="pointer-events-auto">
+              <IrACoordenada onIr={(lat, lng, texto) => setMarca({ lat, lng, texto, clave: Date.now() })} onCerrar={() => elegirHerramienta(null)} />
+            </div>
+          )}
+          {medicion && (
+            <div className="pointer-events-auto">
+              <TarjetaMedicion tipo={medicion.tipo} resultado={resultado} onNueva={() => elegirHerramienta(medicion.tipo)} onCerrar={() => elegirHerramienta(null)} />
+            </div>
+          )}
+          {ficha && (
+            <div className="pointer-events-auto min-h-0 overflow-y-auto rounded-lg">
+              <FichaConcesion concesion={ficha} pozos={pozosDeFicha} onCerrar={() => seleccionar(null)} />
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Mensajes: arriba al centro */}
@@ -391,7 +395,7 @@ export default function VisorPage() {
         )}
       </div>
 
-      <BarraEstado refCursor={refCursor} zoom={vista.zoom} escala={vista.escala} />
+      <BarraEstado refCursor={refCursor} zoom={vista.zoom} escala={vista.escala} modificadas={data?.actualizado_en} leidas={dataUpdatedAt} leyendo={isFetching} />
     </div>
   )
 }

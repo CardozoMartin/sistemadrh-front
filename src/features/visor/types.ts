@@ -45,7 +45,10 @@ export interface AtributosConcesion {
 export type EstadoConcesionGeo = 'EN_TRAMITE' | 'VIGENTE' | 'MODIFICADA' | 'ARCHIVADA'
 
 export type ConcesionGeo = Feature<MultiPolygon, AtributosConcesion>
-export type CapaConcesiones = FeatureCollection<MultiPolygon, AtributosConcesion>
+export type CapaConcesiones = FeatureCollection<MultiPolygon, AtributosConcesion> & {
+  /** Último cambio en las concesiones de la provincia (ISO), según el backend. */
+  actualizado_en?: string | null
+}
 
 /** Recuadro del mapa en grados: oeste, sur, este, norte. */
 export type Recuadro = [number, number, number, number]

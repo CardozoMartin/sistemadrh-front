@@ -92,7 +92,10 @@ function fuenteDe(item: Item) {
 // Piezas del panel.
 // ---------------------------------------------------------------------------
 
-/** Sección del catálogo (como las de Argenmap): encabezado azul con título y descripción; se despliega. */
+/**
+ * Sección del catálogo (como las de Argenmap): encabezado azul que se despliega. Solo el título:
+ * la descripción queda en el aviso del mouse, para que la lista se lea de un vistazo.
+ */
 function Seccion({ seccion, abierta, onAlternar, activas, children }: { seccion: SeccionCatalogo; abierta: boolean; onAlternar: () => void; activas: number; children: ReactNode }) {
   return (
     <section className="overflow-hidden rounded-lg ring-1 ring-slate-900/10 dark:ring-white/10">
@@ -100,13 +103,11 @@ function Seccion({ seccion, abierta, onAlternar, activas, children }: { seccion:
         type="button"
         onClick={onAlternar}
         aria-expanded={abierta}
-        className="flex w-full items-center gap-3 bg-institucional px-3 py-2.5 text-left text-white transition-colors hover:bg-primary-oscuro"
+        title={seccion.descripcion}
+        className="flex w-full items-center gap-2.5 bg-institucional px-3 py-2 text-left text-white transition-colors hover:bg-primary-oscuro"
       >
-        <Icon name={seccion.icono} className="text-[22px]! text-white/85" />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-semibold">{seccion.titulo}</span>
-          <span className="line-clamp-2 block text-xs leading-snug text-white/70">{seccion.descripcion}</span>
-        </span>
+        <Icon name={seccion.icono} className="text-[20px]! text-white/85" />
+        <span className="min-w-0 flex-1 text-sm leading-snug font-semibold">{seccion.titulo}</span>
         {activas > 0 && (
           <span className="grid h-5 min-w-5 place-items-center rounded-full bg-celeste px-1.5 text-[11px] font-bold text-white tabular-nums" title={`${activas} ${activas === 1 ? 'capa' : 'capas'} a la vista`}>
             {activas}
@@ -119,35 +120,38 @@ function Seccion({ seccion, abierta, onAlternar, activas, children }: { seccion:
   )
 }
 
-/** Una capa del catálogo: casilla, muestra, nombre y origen; con la capa a la vista, sus opciones en un desplegable. */
+/**
+ * Una capa del catálogo: casilla, muestra y nombre, nada más. El origen se ve solo si otra capa
+ * de la sección se llama igual (`aclaracion`); el resto de los datos (origen, cantidad, leyenda,
+ * opacidad) está en las opciones, que se abren con el botón de ajustes cuando la capa está a la vista.
+ */
 function FilaCapa({
   marcada,
   onCambiar,
   muestra,
   nombre,
   fuente,
-  cantidad,
+  aclaracion,
   aviso,
   deshabilitada,
   opciones,
-  opcionesAbiertas = false,
 }: {
   marcada: boolean
   onCambiar: () => void
   muestra: ReactNode
   nombre: string
   fuente: string
-  cantidad?: number
+  /** Texto chico al lado del nombre, para distinguir capas con el mismo nombre. */
+  aclaracion?: string
   aviso?: ReactNode
   deshabilitada?: boolean
   opciones?: ReactNode
-  opcionesAbiertas?: boolean
 }) {
-  const [abiertas, setAbiertas] = useState(opcionesAbiertas)
+  const [abiertas, setAbiertas] = useState(false)
   const verOpciones = marcada && opciones && abiertas
   return (
     <div className={cn(marcada && 'bg-primary/4 dark:bg-primary/10')}>
-      <div className="flex items-center gap-2.5 py-1.5 pr-1.5 pl-3">
+      <div className="flex min-h-10 items-center gap-2.5 py-1 pr-1.5 pl-3">
         <input
           type="checkbox"
           checked={marcada}
@@ -157,21 +161,19 @@ function FilaCapa({
           className="size-4 shrink-0 cursor-pointer rounded border-slate-300 accent-primary disabled:cursor-not-allowed"
         />
         <span className="grid w-4 shrink-0 place-items-center">{muestra}</span>
-        <button type="button" onClick={onCambiar} disabled={deshabilitada} className="min-w-0 flex-1 text-left disabled:cursor-not-allowed">
-          <span className={cn('block truncate text-sm', marcada ? 'font-medium text-slate-900 dark:text-white' : 'text-slate-600 dark:text-slate-300')}>{nombre}</span>
-          <span className="block truncate text-[11px] text-slate-400">{fuente}</span>
+        <button type="button" onClick={onCambiar} disabled={deshabilitada} title={fuente} className="min-w-0 flex-1 truncate text-left text-sm disabled:cursor-not-allowed">
+          <span className={marcada ? 'font-medium text-slate-900 dark:text-white' : 'text-slate-600 dark:text-slate-300'}>{nombre}</span>
+          {aclaracion && <span className="ml-1.5 text-xs text-slate-400">{aclaracion}</span>}
         </button>
-        {cantidad !== undefined && <span className="shrink-0 text-xs text-slate-400 tabular-nums">{cantidad.toLocaleString('es-AR')}</span>}
-        {opciones && (
+        {opciones && marcada && (
           <button
             type="button"
             onClick={() => setAbiertas((a) => !a)}
-            disabled={!marcada}
             aria-expanded={!!verOpciones}
             aria-label={`Opciones de ${nombre}`}
-            title={marcada ? 'Opacidad, leyenda y opciones' : 'Prenda la capa para ver sus opciones'}
+            title="Leyenda, opacidad y más datos"
             className={cn(
-              'grid size-7 shrink-0 place-items-center rounded-md transition-colors disabled:opacity-30',
+              'grid size-7 shrink-0 place-items-center rounded-md transition-colors',
               verOpciones ? 'bg-primary/10 text-primary' : 'text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-700',
             )}
           >
@@ -386,9 +388,20 @@ export function PanelCapas(props: Props) {
     )
   }
 
-  function fila(item: Item) {
+  /** «Fuente · cantidad» al pie de las opciones de una capa. */
+  const datosDe = (fuente: string, cantidad?: number, unidad = 'objetos') => (
+    <Nota>
+      {fuente}
+      {cantidad !== undefined && ` · ${cantidad.toLocaleString('es-AR')} ${unidad}`}
+    </Nota>
+  )
+
+  /** `repetidos`: nombres que aparecen más de una vez en la sección (se aclara su origen). */
+  function fila(item: Item, repetidos: Set<string>) {
     const marcada = activa(item)
+    const aclaracion = repetidos.has(item.nombre) ? fuenteDe(item) : undefined
     if (item.tipo === 'base') {
+      const cantidad = cantidades[item.capa]
       return (
         <FilaCapa
           key={item.clave}
@@ -396,10 +409,16 @@ export function PanelCapas(props: Props) {
           onCambiar={() => alternar(item)}
           muestra={MUESTRAS_BASE[item.capa]}
           nombre={item.nombre}
-          fuente={item.capa === 'concesiones' ? `${FUENTES.base} · ${formatoHa(cantidades.superficieHa)}` : fuenteDe(item)}
-          cantidad={cantidades[item.capa]}
-          opciones={opcionesBase(item.capa)}
-          opcionesAbiertas={item.capa === 'concesiones'}
+          fuente={fuenteDe(item)}
+          aclaracion={aclaracion}
+          opciones={
+            <>
+              {opcionesBase(item.capa)}
+              {item.capa === 'concesiones'
+                ? datosDe(`${FUENTES.base} · ${formatoHa(cantidades.superficieHa)}`, cantidad, 'concesiones')
+                : item.capa !== 'cauces' && datosDe(fuenteDe(item), cantidad)}
+            </>
+          }
         />
       )
     }
@@ -414,12 +433,13 @@ export function PanelCapas(props: Props) {
           muestra={muestraDrh(item.capa)}
           nombre={item.nombre}
           fuente={fuenteDe(item)}
-          cantidad={l?.cantidad}
+          aclaracion={aclaracion}
           aviso={aviso}
           opciones={
             <>
               <ControlOpacidad nombre={item.nombre} valor={opacidadDe(opacidades, claveOpacidadDrh(item.capa.id), 1)} onCambiar={(v) => onOpacidad(claveOpacidadDrh(item.capa.id), v)} />
-              <Nota>Copia local del GeoServer de la DRH («npm run sig:copiar» la actualiza). Clic en un objeto para ver sus datos.</Nota>
+              {datosDe(fuenteDe(item), l?.cantidad)}
+              <Nota>Clic en un objeto del mapa para ver sus datos.</Nota>
             </>
           }
         />
@@ -434,6 +454,7 @@ export function PanelCapas(props: Props) {
           muestra={muestraCuadro(item.servicio.color)}
           nombre={item.nombre}
           fuente={fuenteDe(item)}
+          aclaracion={aclaracion}
           opciones={opcionesWms(item.servicio, item.tema)}
         />
       )
@@ -446,15 +467,16 @@ export function PanelCapas(props: Props) {
         muestra={muestraCuadro(item.servicio.color)}
         nombre={item.nombre}
         fuente={item.error ? `${item.servicio.servidor} no responde` : 'Leyendo las capas del servidor…'}
+        aclaracion={item.error ? 'no responde' : 'cargando…'}
       />
     )
   }
 
   return (
     <div className="flex flex-col gap-3 p-3">
-      {/* Buscar capa e Ir a */}
-      <div className="flex flex-col gap-2">
-        <label className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20 dark:border-slate-700 dark:bg-slate-900">
+      {/* Buscar capa e Ir a (en una sola fila) */}
+      <div className="flex items-center gap-2">
+        <label className="flex min-w-0 flex-1 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20 dark:border-slate-700 dark:bg-slate-900">
           <Icon name="search" className="text-[18px]! text-slate-400" />
           <input
             type="search"
@@ -470,9 +492,13 @@ export function PanelCapas(props: Props) {
             </button>
           )}
         </label>
-        <label className="flex items-center gap-1.5">
-          <Icon name="travel_explore" className="text-[18px]! text-slate-400" />
-          <select value="" onChange={(e) => e.target.value && onIrA(e.target.value)} aria-label="Ir a un distrito o departamento" className={cn(claseSelect, 'py-1.5')}>
+        {/* «Ir a»: botón con ícono; la lista nativa queda encima, transparente, y se abre al tocarlo. */}
+        <label
+          title="Ir a un distrito de riego o departamento"
+          className="relative grid size-9 shrink-0 cursor-pointer place-items-center rounded-lg border border-slate-200 text-slate-500 transition-colors focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20 hover:bg-slate-50 hover:text-primary dark:border-slate-700 dark:hover:bg-slate-700"
+        >
+          <Icon name="travel_explore" className="text-[20px]!" />
+          <select value="" onChange={(e) => e.target.value && onIrA(e.target.value)} aria-label="Ir a un distrito o departamento" className="absolute inset-0 cursor-pointer opacity-0">
             <option value="">Ir a un distrito o departamento…</option>
             <option value="*">Toda la provincia</option>
             {(['Distritos de riego', 'Departamentos'] as const).map((grupo) => (
@@ -490,45 +516,54 @@ export function PanelCapas(props: Props) {
         </label>
       </div>
 
-      {/* Relleno de todos los polígonos del mapa (concesiones y capas del GeoServer). */}
-      <div className="rounded-lg border border-slate-200 px-2.5 py-2 dark:border-slate-700">
-        <ControlOpacidad
-          etiqueta="Relleno de polígonos"
-          nombre="todos los polígonos"
-          valor={opacidadDe(opacidades, CLAVE_RELLENO_CONCESIONES, RELLENO_CONCESIONES)}
-          onCambiar={(v) => onOpacidad(CLAVE_RELLENO_CONCESIONES, v)}
-        />
-      </div>
-
-      <div className="flex items-center justify-between text-xs">
-        <span className="text-slate-500 dark:text-slate-400">
-          <strong className="text-slate-700 dark:text-slate-200">{totalActivas}</strong> {totalActivas === 1 ? 'capa' : 'capas'} a la vista
-        </span>
-        <button type="button" onClick={ocultarTodo} disabled={!totalActivas} className="flex items-center gap-1 font-semibold text-primary hover:underline disabled:text-slate-400 disabled:no-underline">
-          <Icon name="layers_clear" className="text-[16px]!" />
-          Ocultar todo
-        </button>
-      </div>
+      {totalActivas > 0 && (
+        <div className="-mt-1 flex items-center justify-between px-0.5 text-xs text-slate-500 dark:text-slate-400">
+          <span>
+            {totalActivas} {totalActivas === 1 ? 'capa' : 'capas'} a la vista
+          </span>
+          <button type="button" onClick={ocultarTodo} className="flex items-center gap-1 font-semibold text-primary hover:underline">
+            <Icon name="layers_clear" className="text-[16px]!" />
+            Ocultar todo
+          </button>
+        </div>
+      )}
 
       {/* Secciones del catálogo */}
       <div className="flex flex-col gap-1.5">
-        {secciones.map(({ seccion, items, todos }) => (
-          <Seccion key={seccion.id} seccion={seccion} abierta={!!texto || abiertas.includes(seccion.id)} onAlternar={() => alternarSeccion(seccion.id)} activas={todos.filter(activa).length}>
-            {items.map(fila)}
-          </Seccion>
-        ))}
+        {secciones.map(({ seccion, items, todos }) => {
+          const vistos = new Set<string>()
+          const repetidos = new Set(items.map((i) => i.nombre).filter((n) => vistos.has(n) || !vistos.add(n)))
+          return (
+            <Seccion key={seccion.id} seccion={seccion} abierta={!!texto || abiertas.includes(seccion.id)} onAlternar={() => alternarSeccion(seccion.id)} activas={todos.filter(activa).length}>
+              {items.map((i) => fila(i, repetidos))}
+            </Seccion>
+          )
+        })}
         {!secciones.length && <p className="px-1 py-4 text-center text-sm text-slate-400">Ninguna capa coincide con «{busqueda.trim()}».</p>}
       </div>
 
-      <div className="flex items-start gap-2 rounded-lg bg-slate-50 px-2.5 py-2 text-xs text-slate-500 dark:bg-slate-900/50 dark:text-slate-400">
-        <Icon name="save" className="text-[16px]! text-slate-400" />
-        <p className="min-w-0 flex-1">
-          Las capas, la opacidad y el mapa base que elija quedan guardados en esta PC.{' '}
-          <button type="button" onClick={onRestablecer} className="font-semibold text-primary hover:underline">
-            Volver a la configuración inicial
-          </button>
-        </p>
-      </div>
+      {/* Ajustes generales, plegados: el relleno de los polígonos y volver a la configuración inicial. */}
+      <details className="group rounded-lg border border-slate-200 text-xs text-slate-500 dark:border-slate-700 dark:text-slate-400">
+        <summary className="flex cursor-pointer list-none items-center gap-1.5 px-2.5 py-2 font-semibold select-none hover:text-primary [&::-webkit-details-marker]:hidden">
+          <Icon name="settings" className="text-[16px]!" />
+          <span className="flex-1">Ajustes del mapa</span>
+          <Icon name="expand_more" className="text-[18px]! transition-transform group-open:rotate-180" />
+        </summary>
+        <div className="flex flex-col gap-2 border-t border-slate-100 px-2.5 py-2 dark:border-slate-700">
+          <ControlOpacidad
+            etiqueta="Relleno de polígonos"
+            nombre="todos los polígonos"
+            valor={opacidadDe(opacidades, CLAVE_RELLENO_CONCESIONES, RELLENO_CONCESIONES)}
+            onCambiar={(v) => onOpacidad(CLAVE_RELLENO_CONCESIONES, v)}
+          />
+          <p>
+            Lo que elija queda guardado en esta PC.{' '}
+            <button type="button" onClick={onRestablecer} className="font-semibold text-primary hover:underline">
+              Volver a la configuración inicial
+            </button>
+          </p>
+        </div>
+      </details>
     </div>
   )
 }

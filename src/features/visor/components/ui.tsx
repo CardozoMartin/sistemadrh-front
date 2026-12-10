@@ -86,6 +86,7 @@ export function BotonIcono({
   className,
   children,
   solido = false,
+  etiqueta,
 }: {
   icono: string
   titulo: string
@@ -98,17 +99,19 @@ export function BotonIcono({
   children?: ReactNode
   /** Botón azul lleno (barra lateral del visor, como Argenmap); el activo, más oscuro y con borde celeste. */
   solido?: boolean
+  /** Muestra el título en una etiqueta propia hacia ese lado (en lugar del aviso del navegador). */
+  etiqueta?: 'izquierda' | 'derecha'
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
       disabled={disabled}
-      title={titulo}
+      title={etiqueta ? undefined : titulo}
       aria-label={titulo}
       aria-pressed={activo}
       className={cn(
-        'relative grid size-10 shrink-0 place-items-center rounded-lg transition-colors disabled:opacity-50',
+        'group/boton relative grid size-10 shrink-0 place-items-center rounded-lg transition-colors focus-visible:ring-2 focus-visible:ring-celeste focus-visible:outline-none disabled:opacity-50',
         solido
           ? cn('text-white shadow-sm', activo ? 'bg-primary-oscuro ring-2 ring-celeste ring-inset' : 'bg-institucional hover:bg-primary-oscuro')
           : activo
@@ -122,6 +125,17 @@ export function BotonIcono({
         <span className="absolute -top-1 -right-1 min-w-4 rounded-full bg-amber-500 px-1 text-[10px] leading-4 font-bold text-white tabular-nums">{marca > 999 ? '999+' : marca}</span>
       )}
       {marca === true && <span className="absolute top-1 right-1 size-2 rounded-full bg-amber-500 ring-2 ring-white dark:ring-slate-800" />}
+      {etiqueta && (
+        <span
+          aria-hidden
+          className={cn(
+            'pointer-events-none absolute top-1/2 z-10 -translate-y-1/2 rounded-md bg-slate-900/90 px-2 py-1 text-xs font-medium whitespace-nowrap text-white opacity-0 shadow-md transition-opacity delay-150 group-hover/boton:opacity-100 group-focus-visible/boton:opacity-100',
+            etiqueta === 'izquierda' ? 'right-full mr-2' : 'left-full ml-2',
+          )}
+        >
+          {titulo}
+        </span>
+      )}
     </button>
   )
 }

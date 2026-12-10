@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useState, type FormEvent, type ReactNode } from 'react'
 import { Icon } from '@/components/ui/Icon'
 import { Spinner } from '@/components/ui/Spinner'
 import { cn } from '@/lib/cn'
@@ -19,26 +19,43 @@ interface Props {
   onActualizar: () => void
 }
 
-const Separador = () => <span className="mx-0.5 h-6 w-px bg-slate-200 dark:bg-slate-700" />
+/** Un grupo de la barra: una columna de botones sobre la misma superficie. */
+const Grupo = ({ nombre, children }: { nombre: string; children: ReactNode }) => (
+  <div role="group" aria-label={nombre} className={cn('flex flex-col gap-1 rounded-xl p-1', claseFlotante)}>
+    {children}
+  </div>
+)
 
 /**
- * Barra de herramientas (arriba a la derecha): vista inicial, ir a una coordenada, medir
- * distancia y área, pantalla completa y volver a leer las capas de la base.
+ * Barra de herramientas (arriba a la derecha), en columna y con los botones azules de la barra
+ * de paneles de la izquierda, como en Argenmap. Tres grupos: ubicarse (vista inicial, ir a una
+ * coordenada), medir (distancia, área) y la vista (pantalla completa, volver a leer las capas).
+ * El nombre de cada herramienta aparece a la izquierda al pasar el mouse o con el teclado.
  */
 export function BarraHerramientas({ herramienta, onHerramienta, onVistaInicial, pantallaCompleta, onPantallaCompleta, actualizando, onActualizar }: Props) {
   const alternar = (h: Herramienta) => onHerramienta(herramienta === h ? null : h)
   return (
-    <div role="toolbar" aria-label="Herramientas del mapa" className={cn('flex items-center gap-0.5 rounded-xl p-1', claseFlotante)}>
-      <BotonIcono icono="home" titulo="Vista inicial (todas las concesiones)" onClick={onVistaInicial} />
-      <BotonIcono icono="pin_drop" titulo="Ir a una coordenada" activo={herramienta === 'coordenada'} onClick={() => alternar('coordenada')} />
-      <Separador />
-      <BotonIcono icono="straighten" titulo="Medir distancia" activo={herramienta === 'distancia'} onClick={() => alternar('distancia')} />
-      <BotonIcono icono="square_foot" titulo="Medir área" activo={herramienta === 'area'} onClick={() => alternar('area')} />
-      <Separador />
-      <BotonIcono icono={pantallaCompleta ? 'fullscreen_exit' : 'fullscreen'} titulo={pantallaCompleta ? 'Salir de pantalla completa' : 'Pantalla completa'} onClick={onPantallaCompleta} />
-      <BotonIcono icono="refresh" titulo="Volver a leer las capas de la base" onClick={onActualizar} disabled={actualizando}>
-        {actualizando ? <Spinner className="size-5" /> : undefined}
-      </BotonIcono>
+    <div role="toolbar" aria-label="Herramientas del mapa" aria-orientation="vertical" className="flex flex-col gap-2">
+      <Grupo nombre="Ubicarse">
+        <BotonIcono solido etiqueta="izquierda" icono="home" titulo="Vista inicial (todas las concesiones)" onClick={onVistaInicial} />
+        <BotonIcono solido etiqueta="izquierda" icono="pin_drop" titulo="Ir a una coordenada" activo={herramienta === 'coordenada'} onClick={() => alternar('coordenada')} />
+      </Grupo>
+      <Grupo nombre="Medir">
+        <BotonIcono solido etiqueta="izquierda" icono="straighten" titulo="Medir distancia" activo={herramienta === 'distancia'} onClick={() => alternar('distancia')} />
+        <BotonIcono solido etiqueta="izquierda" icono="square_foot" titulo="Medir área" activo={herramienta === 'area'} onClick={() => alternar('area')} />
+      </Grupo>
+      <Grupo nombre="Vista">
+        <BotonIcono
+          solido
+          etiqueta="izquierda"
+          icono={pantallaCompleta ? 'fullscreen_exit' : 'fullscreen'}
+          titulo={pantallaCompleta ? 'Salir de pantalla completa' : 'Pantalla completa'}
+          onClick={onPantallaCompleta}
+        />
+        <BotonIcono solido etiqueta="izquierda" icono="refresh" titulo="Volver a leer las capas de la base" onClick={onActualizar} disabled={actualizando}>
+          {actualizando ? <Spinner className="size-5" /> : undefined}
+        </BotonIcono>
+      </Grupo>
     </div>
   )
 }
