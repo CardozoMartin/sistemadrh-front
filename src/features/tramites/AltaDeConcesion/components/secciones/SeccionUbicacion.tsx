@@ -14,6 +14,7 @@ export function SeccionUbicacion({ soloPoligono = false }: { soloPoligono?: bool
   // El polígono cambia lo que se ve en el visor: subirlo es un permiso aparte.
   const puedeKml = usePuede()('KML_CARGAR')
   const tienePoligono = !!useWatch({ control, name: 'ubicacion.poligono' })
+  const distrito = useWatch({ control, name: 'ubicacion.distrito' })
 
   // Las opciones de suministro dependen de la ubicación: si cambia, se reinicia
   // esa sección (conservando el caudal, que sale de los usos).
@@ -29,7 +30,7 @@ export function SeccionUbicacion({ soloPoligono = false }: { soloPoligono?: bool
       </fieldset>
       <div className="border-t border-slate-200 pt-6 dark:border-slate-700">
         {puedeKml ? (
-          <KmlUploadField name="ubicacion.poligono" />
+          <KmlUploadField name="ubicacion.poligono" distrito={distrito} />
         ) : (
           <Alert tone="info">
             {tienePoligono ? 'El polígono ya está cargado. ' : 'Todavía no hay polígono. '}

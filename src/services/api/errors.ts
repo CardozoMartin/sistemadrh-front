@@ -4,12 +4,15 @@ import { isAxiosError } from 'axios'
 export class ApiError extends Error {
   readonly status: number | null
   readonly code: string | undefined
+  /** Cuerpo de la respuesta de error, para los datos extra que mande el backend (ej: `mapaDistrito`). */
+  readonly datos: unknown
 
-  constructor(message: string, status: number | null, code?: string) {
+  constructor(message: string, status: number | null, code?: string, datos?: unknown) {
     super(message)
     this.name = 'ApiError'
     this.status = status
     this.code = code
+    this.datos = datos
   }
 }
 
@@ -35,7 +38,7 @@ export function toApiError(error: unknown): ApiError {
     // 502/503/504: el proxy (o un gateway) no llega a la API.
     if (status === 502 || status === 503 || status === 504) return new ApiError(SIN_CONEXION, status, 'NETWORK')
     const mensajeServidor = typeof data === 'object' && data && 'message' in data ? String(data.message) : undefined
-    return new ApiError(mensajeServidor ?? MENSAJES_HTTP[status] ?? `Error inesperado (HTTP ${status}).`, status)
+    return new ApiError(mensajeServidor ?? MENSAJES_HTTP[status] ?? `Error inesperado (HTTP ${status}).`, status, undefined, data)
   }
   return new ApiError(error instanceof Error ? error.message : 'Error inesperado.', null)
 }

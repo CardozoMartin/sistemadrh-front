@@ -1,6 +1,6 @@
-import { useRef, useState, type DragEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
 import { useController } from 'react-hook-form'
-import { PolygonPreviewMap } from '@/components/map/PolygonPreviewMap'
+import { PolygonPreviewMap, type ZonaMapa } from '@/components/map/PolygonPreviewMap'
 import { Button } from '@/components/ui/Button'
 import { Icon } from '@/components/ui/Icon'
 import { Spinner } from '@/components/ui/Spinner'
@@ -8,7 +8,7 @@ import { useFieldError } from '@/components/form'
 import { calcularHectareas, parsearPoligono, type LatLng } from '@/lib/geo'
 import { cn } from '@/lib/cn'
 import { toApiError } from '@/services/api/errors'
-import { analizarArchivoGeografico } from '@/services/sig'
+import { analizarArchivoGeografico, mapaDistritoDe, type MapaDistritoRechazado } from '@/services/sig'
 import type { PoligonoForm } from '../schemas/poligono'
 
 const ACEPTADOS = '.kml,.geojson,.json'
@@ -19,10 +19,23 @@ interface Props {
   titulo?: string
   /** Sin el mapa de vista previa (ej: la reubicación, que muestra su propia comparación con el polígono vigente). */
   sinMapa?: boolean
+  /** Distrito elegido (código, ej: «II»): el backend controla que el polígono caiga en él. Si cambia, se vuelve a analizar. */
+  distrito?: string
 }
 
 const formatearTamanio = (bytes: number) => (bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(1)} KB`)
 const formatearHa = (ha: number) => ha.toLocaleString('es-AR', { maximumFractionDigits: 2 })
+
+/** Colores del mapa del rechazo por distrito. */
+const COLOR_ELEGIDO = '#dc2626'
+const COLOR_DONDE_CAE = '#6b8f71'
+
+function zonasDelRechazo(r: MapaDistritoRechazado): ZonaMapa[] {
+  return [
+    { geojson: r.elegido.geojson, color: COLOR_ELEGIDO, etiqueta: `Distrito ${r.elegido.codigo} (elegido)` },
+    ...r.dondeCae.map((d) => ({ geojson: d.geojson, color: COLOR_DONDE_CAE, etiqueta: `Distrito ${d.codigo} (donde cae el KML: ${d.porcentaje.toLocaleString('es-AR')}%)` })),
+  ]
+}
 
 /** Anillo exterior GeoJSON ([lng, lat], cerrado) → vértices [lat, lng] sin repetir el primero. */
 function aVertices(anillo: number[][]): LatLng[] {
@@ -40,7 +53,7 @@ function aVertices(anillo: number[][]): LatLng[] {
  * 3. Si el backend no está disponible, se lee en el navegador (como antes) y se avisa
  *    que no pasó por la validación de PostGIS.
  */
-export function KmlUploadField({ name, titulo = 'KML de la concesión', sinMapa = false }: Props) {
+export function KmlUploadField({ name, titulo = 'KML de la concesión', sinMapa = false, distrito }: Props) {
   const { field } = useController({ name })
   const errorForm = useFieldError(name)
   const poligono = field.value as PoligonoForm | null
@@ -49,15 +62,21 @@ export function KmlUploadField({ name, titulo = 'KML de la concesión', sinMapa 
   const [avisos, setAvisos] = useState<string[]>([])
   const [analizando, setAnalizando] = useState(false)
   const [arrastrando, setArrastrando] = useState(false)
+  // Polígono de otro distrito: se muestra en el mapa (no entra al formulario). El archivo se guarda
+  // para volver a controlarlo si cambia el distrito.
+  const [rechazo, setRechazo] = useState<MapaDistritoRechazado | null>(null)
+  const archivoRechazado = useRef<File | null>(null)
 
   async function procesar(archivo: File | undefined) {
     if (!archivo) return
     setErrorArchivo(null)
     setAvisos([])
+    setRechazo(null)
+    archivoRechazado.current = null
     setAnalizando(true)
     try {
       // Paso 1: validación y medición en PostGIS.
-      const analisis = await analizarArchivoGeografico(archivo)
+      const analisis = await analizarArchivoGeografico(archivo, distrito || undefined)
       const partes = analisis.geojson.coordinates.length
       field.onChange({
         nombreArchivo: archivo.name,
@@ -80,6 +99,13 @@ export function KmlUploadField({ name, titulo = 'KML de la concesión', sinMapa 
       // Paso 2: el backend rechazó el archivo (polígono inválido, fuera de Tucumán…).
       if (error.status !== null && error.status < 500) {
         setErrorArchivo(error.message)
+        // Es de otro distrito: se saca del formulario y se muestra dónde cae.
+        const mapa = mapaDistritoDe(error)
+        if (mapa) {
+          setRechazo(mapa)
+          archivoRechazado.current = archivo
+          field.onChange(null)
+        }
         return
       }
       // Paso 3: sin backend, lectura local sin validación.
@@ -101,6 +127,17 @@ export function KmlUploadField({ name, titulo = 'KML de la concesión', sinMapa 
     }
   }
 
+  // Si cambia el distrito con un polígono ya cargado, se vuelve a controlar el mismo archivo.
+  const distritoAnterior = useRef(distrito)
+  useEffect(() => {
+    if (distritoAnterior.current === distrito) return
+    distritoAnterior.current = distrito
+    if (!distrito) return
+    if (poligono?.contenido) void procesar(new File([poligono.contenido], poligono.nombreArchivo))
+    else if (archivoRechazado.current) void procesar(archivoRechazado.current)
+    // Solo cuando cambia el distrito (no con cada render).
+  }, [distrito])
+
   function onDrop(e: DragEvent) {
     e.preventDefault()
     setArrastrando(false)
@@ -109,6 +146,8 @@ export function KmlUploadField({ name, titulo = 'KML de la concesión', sinMapa 
 
   const error = errorArchivo ?? errorForm
   const superposiciones = poligono?.superposiciones ?? []
+  const zonasRechazo = useMemo(() => (rechazo ? zonasDelRechazo(rechazo) : []), [rechazo])
+  const verticesRechazo = useMemo(() => (rechazo?.poligono.coordinates[0]?.[0] ? aVertices(rechazo.poligono.coordinates[0][0]) : []), [rechazo])
 
   return (
     <div className="flex flex-col gap-4">
@@ -160,6 +199,28 @@ export function KmlUploadField({ name, titulo = 'KML de la concesión', sinMapa 
           <Icon name="error" className="text-[18px]!" />
           {error}
         </p>
+      )}
+
+      {rechazo && !sinMapa && verticesRechazo.length >= 3 && (
+        <div className="flex flex-col gap-2">
+          <div className="flex flex-wrap items-center gap-4 text-xs font-semibold text-slate-600 dark:text-slate-300">
+            <span className="flex items-center gap-1.5">
+              <span className="size-3 rounded-sm border-2" style={{ borderColor: COLOR_ELEGIDO, backgroundColor: `${COLOR_ELEGIDO}40` }} />
+              Distrito {rechazo.elegido.codigo} (elegido)
+            </span>
+            {rechazo.dondeCae.map((d) => (
+              <span key={d.codigo} className="flex items-center gap-1.5">
+                <span className="size-3 rounded-sm border-2" style={{ borderColor: COLOR_DONDE_CAE, backgroundColor: `${COLOR_DONDE_CAE}40` }} />
+                Distrito {d.codigo} (donde cae el KML)
+              </span>
+            ))}
+            <span className="flex items-center gap-1.5">
+              <span className="size-3 rounded-full border-2 border-white bg-[#137fec] shadow" />
+              {archivoRechazado.current?.name ?? 'KML'}
+            </span>
+          </div>
+          <PolygonPreviewMap coordenadas={verticesRechazo} etiqueta={archivoRechazado.current?.name ?? 'KML'} zonas={zonasRechazo} className="h-96" />
+        </div>
       )}
 
       {avisos.map((aviso) => (
