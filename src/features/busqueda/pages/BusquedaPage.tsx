@@ -1,17 +1,21 @@
-import { useState } from 'react'
-import { useNavigate } from 'react-router'
+import { useCallback, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router'
 import { Buscador } from '@/components/buscador/Buscador'
+import { cumple } from '@/components/buscador/condicion'
 import type { DefAccion, DefColumna, DefFiltro } from '@/components/buscador/tipos'
+import { Button } from '@/components/ui/Button'
 import { Icon } from '@/components/ui/Icon'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { CLASE_COLOR_ESTADO, formatearFecha } from '@/config/expedientes'
 import { ROUTES } from '@/config/routes'
+import { useSesion } from '@/features/auth/context'
 import { admiteCorreccionEn } from '@/features/tramites/AltaDeConcesion/correccion'
 import { useDominio } from '@/hooks/useDominio'
 import { cn } from '@/lib/cn'
 import type { ColorEstado } from '@/types/domain'
 import { buscarExpedientes, CLAVE_BUSQUEDA, rutaVerExpediente, type ExpedienteEncontrado, type FiltrosExpedientes } from '../api'
 import { CargarPadronModal } from '../components/CargarPadronModal'
+import { TodasLasConcesiones } from '../components/TodasLasConcesiones'
 
 function EtiquetaEstado({ e }: { e: ExpedienteEncontrado }) {
   const clase = CLASE_COLOR_ESTADO[e.estadoColor as ColorEstado] ?? CLASE_COLOR_ESTADO.gris
@@ -80,6 +84,15 @@ export default function BusquedaPage() {
   const d = useDominio()
   const [padronDe, setPadronDe] = useState<ExpedienteEncontrado | null>(null)
 
+  // «Ver todas las concesiones»: la vista y la página van en la URL (?vista=concesiones&pagina=3),
+  // así Atrás, recargar o abrir el historial de una y volver respetan dónde estaba.
+  // El backend deja listar concesiones solo a Catastro (y a los administradores).
+  const puedeVerConcesiones = cumple({ oficinas: ['catastro'] }, useSesion())
+  const [params, setParams] = useSearchParams()
+  const verConcesiones = puedeVerConcesiones && params.get('vista') === 'concesiones'
+  const pagina = Math.max(1, Number.parseInt(params.get('pagina') ?? '1', 10) || 1)
+  const irAPagina = useCallback((n: number) => setParams({ vista: 'concesiones', pagina: String(n) }), [setParams])
+
   // Las opciones salen del dominio (catálogos de la base); al backend va el código de la base.
   const filtros: DefFiltro<FiltrosExpedientes>[] = [
     { campo: 'tipoTramite', etiqueta: 'Trámite', tipo: 'lista', opciones: d.tramites.filter((t) => t.codigo).map((t) => ({ value: t.codigo!, label: t.nombre })) },
@@ -123,24 +136,45 @@ export default function BusquedaPage() {
   return (
     <>
       <PageHeader
-        title="Búsqueda general"
-        description="Consulte cualquier expediente de todos los trámites, en curso o terminado, y en qué oficina está. Escriba o elija un filtro para buscar."
+        title={verConcesiones ? 'Todas las concesiones' : 'Búsqueda general'}
+        description={
+          verConcesiones
+            ? 'Todas las concesiones del sistema, ordenadas por número, de a 30 por página. Haga clic en una para ver su historial.'
+            : 'Consulte cualquier expediente de todos los trámites, en curso o terminado, y en qué oficina está. Escriba o elija un filtro para buscar.'
+        }
+        actions={
+          verConcesiones ? (
+            <Button size="sm" variant="secondary" iconLeft="arrow_back" onClick={() => setParams({})}>
+              Volver a buscar expedientes
+            </Button>
+          ) : (
+            puedeVerConcesiones && (
+              <Button size="sm" variant="secondary" iconLeft="water_drop" onClick={() => irAPagina(1)}>
+                Ver todas las concesiones
+              </Button>
+            )
+          )
+        }
       />
 
-      <Buscador
-        clave={CLAVE_BUSQUEDA}
-        consulta={buscarExpedientes}
-        idDe={(e) => e.id}
-        esperarBusqueda
-        textoPrincipal={{ campo: 'texto', placeholder: 'N° de expediente (ej: 155905 o 155905/332-2026), nombre o documento del titular…' }}
-        filtros={filtros}
-        columnasFiltros={5}
-        columnas={COLUMNAS}
-        acciones={acciones}
-        unidad={['expediente', 'expedientes']}
-        nota="Los más recientes primero (por el último pase)"
-        vacio={{ conFiltros: 'No hay resultados', sinFiltros: 'Todavía no hay expedientes', descripcionSinFiltros: 'Los expedientes aparecen acá desde que se inicia el trámite.' }}
-      />
+      {verConcesiones ? (
+        <TodasLasConcesiones pagina={pagina} onPagina={irAPagina} />
+      ) : (
+        <Buscador
+          clave={CLAVE_BUSQUEDA}
+          consulta={buscarExpedientes}
+          idDe={(e) => e.id}
+          esperarBusqueda
+          textoPrincipal={{ campo: 'texto', placeholder: 'N° de expediente (ej: 155905 o 155905/332-2026), nombre o documento del titular…' }}
+          filtros={filtros}
+          columnasFiltros={5}
+          columnas={COLUMNAS}
+          acciones={acciones}
+          unidad={['expediente', 'expedientes']}
+          nota="Los más recientes primero (por el último pase)"
+          vacio={{ conFiltros: 'No hay resultados', sinFiltros: 'Todavía no hay expedientes', descripcionSinFiltros: 'Los expedientes aparecen acá desde que se inicia el trámite.' }}
+        />
+      )}
 
       {padronDe && <CargarPadronModal key={padronDe.id} expediente={padronDe} onClose={() => setPadronDe(null)} />}
     </>
