@@ -137,7 +137,15 @@ export interface FichaConcesion {
   usos: { nombre: string; unidad: string; magnitud: number; dotacion: number; caudal: number }[]
   desague: { x: number | null; y: number | null; latitud: number; longitud: number } | null
   puntoEntrega: { x: number | null; y: number | null; latitud: number; longitud: number; referencia: string | null } | null
-  suministro: { fuentes: string[]; sistemaDistribucion: string | null; canales: string[]; desague: string | null; observacion: string | null } | null
+  suministro: {
+    fuentes: string[]
+    sistemaDistribucion: string | null
+    canales: string[]
+    /** Cada canal en su nivel (null: ese nivel no tiene canal). */
+    canalesPorNivel?: { principal: string | null; secundario: string | null; terciario: string | null; cuarto: string | null; quinto: string | null }
+    desague: string | null
+    observacion: string | null
+  } | null
   poligono: { superficieHa: number; perimetroM: number; desde: string | null } | null
   deudas: { id: string; titular: string; detalle: string | null; monto: number | null; registradaEn: string }[]
   datosSensiblesOcultos?: boolean

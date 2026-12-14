@@ -10,6 +10,7 @@ import { PageHeader } from '@/components/ui/PageHeader'
 import { CLASE_COLOR_ESTADO, formatearFecha } from '@/config/expedientes'
 import { ROUTES } from '@/config/routes'
 import { HistorialPoligono } from '@/features/concesiones/components/HistorialPoligono'
+import { descargarInformeOtorgamiento } from '@/features/concesiones/informeOtorgamiento'
 import { historialPoligonoConcesion, poligonoConcesionKeys } from '@/features/concesiones/poligonos'
 import { admiteCorreccionEn } from '@/features/tramites/AltaDeConcesion/correccion'
 import { cn } from '@/lib/cn'
@@ -284,10 +285,25 @@ function Seccion({ titulo, children }: { titulo: string; children: ReactNode }) 
 const grilla = 'grid gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-3'
 const num = (n: number | null | undefined, unidad = '') => (n === null || n === undefined ? null : `${n.toLocaleString('es-AR')}${unidad}`)
 
-function ModalFicha({ id, onClose }: { id: string | null; onClose: () => void }) {
+/** Ficha de una concesión (backend real), con «Obtener informe» (PDF) y el acceso al expediente. */
+export function ModalFicha({ id, onClose }: { id: string | null; onClose: () => void }) {
   const ficha = useFichaConcesion(id)
   const navigate = useNavigate()
+  const [generando, setGenerando] = useState(false)
+  const [errorInforme, setErrorInforme] = useState<string | null>(null)
   const c = ficha.data
+  const obtenerInforme = async () => {
+    if (!c) return
+    setGenerando(true)
+    setErrorInforme(null)
+    try {
+      await descargarInformeOtorgamiento(c)
+    } catch {
+      setErrorInforme('No se pudo generar el informe. Vuelva a intentarlo.')
+    } finally {
+      setGenerando(false)
+    }
+  }
   const rutaExpediente = c?.expediente && RUTA_EXPEDIENTE[c.expediente.tipoTramite]?.(c.expediente.id)
   return (
     <Modal
@@ -299,6 +315,11 @@ function ModalFicha({ id, onClose }: { id: string | null; onClose: () => void })
       description={c?.expediente ? `Expediente ${c.expediente.numero}` : c ? 'Migrada del padrón anterior' : undefined}
       footer={
         <>
+          {c && (
+            <Button variant="secondary" iconLeft="picture_as_pdf" loading={generando} title="Informe detallado de otorgamiento, en PDF" onClick={() => void obtenerInforme()}>
+              Obtener informe
+            </Button>
+          )}
           {rutaExpediente && (
             <Button variant="secondary" iconLeft="folder_open" onClick={() => navigate(rutaExpediente)}>
               Ver expediente
@@ -308,6 +329,7 @@ function ModalFicha({ id, onClose }: { id: string | null; onClose: () => void })
         </>
       }
     >
+      {errorInforme && <Alert className="mb-4">{errorInforme}</Alert>}
       {ficha.isPending && id !== null && <LoadingState className="py-10" />}
       {ficha.isError && <ErrorState error={ficha.error} onRetry={() => void ficha.refetch()} reintentando={ficha.isFetching} />}
       {c && <ContenidoFicha c={c} />}

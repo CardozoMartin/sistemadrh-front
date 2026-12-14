@@ -85,7 +85,7 @@ export default function BusquedaPage() {
   const [padronDe, setPadronDe] = useState<ExpedienteEncontrado | null>(null)
 
   // «Ver todas las concesiones»: la vista y la página van en la URL (?vista=concesiones&pagina=3),
-  // así Atrás, recargar o abrir el historial de una y volver respetan dónde estaba.
+  // así Atrás o recargar respetan dónde estaba.
   // El backend deja listar concesiones solo a Catastro (y a los administradores).
   const puedeVerConcesiones = cumple({ oficinas: ['catastro'] }, useSesion())
   const [params, setParams] = useSearchParams()
@@ -139,7 +139,7 @@ export default function BusquedaPage() {
         title={verConcesiones ? 'Todas las concesiones' : 'Búsqueda general'}
         description={
           verConcesiones
-            ? 'Todas las concesiones del sistema, ordenadas por número, de a 30 por página. Haga clic en una para ver su historial.'
+            ? 'Todas las concesiones del sistema, ordenadas por número, de a 30 por página. Haga clic en una para ver su ficha y obtener el informe.'
             : 'Consulte cualquier expediente de todos los trámites, en curso o terminado, y en qué oficina está. Escriba o elija un filtro para buscar.'
         }
         actions={

@@ -1,11 +1,10 @@
-import { useEffect } from 'react'
-import { useNavigate } from 'react-router'
+import { useEffect, useState } from 'react'
 import { EmptyState, ErrorState, LoadingState } from '@/components/feedback/States'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { CLASE_COLOR_ESTADO } from '@/config/expedientes'
-import { ROUTES } from '@/config/routes'
 import { useBuscarConcesiones, type ConcesionEncontrada } from '@/features/catastro/consultaConcesiones'
+import { ModalFicha } from '@/features/catastro/pages/ConsultaConcesionesPage'
 import { cn } from '@/lib/cn'
 import type { ColorEstado } from '@/types/domain'
 
@@ -31,10 +30,10 @@ interface Props {
 
 /**
  * Todas las concesiones, sin filtros, ordenadas por número y paginadas de a 30.
- * Clic en una fila: el historial de la concesión.
+ * Clic en una fila: la ficha de la concesión (con «Obtener informe» en PDF).
  */
 export function TodasLasConcesiones({ pagina, onPagina }: Props) {
-  const navigate = useNavigate()
+  const [fichaId, setFichaId] = useState<string | null>(null)
   const consulta = useBuscarConcesiones(SIN_FILTROS, pagina, CONCESIONES_POR_PAGINA_LISTADO)
   const total = consulta.data?.total
   const paginas = Math.max(1, Math.ceil((total ?? 0) / CONCESIONES_POR_PAGINA_LISTADO))
@@ -96,9 +95,9 @@ export function TodasLasConcesiones({ pagina, onPagina }: Props) {
               <tr
                 key={c.id}
                 tabIndex={0}
-                title="Ver el historial de la concesión"
-                onClick={() => navigate(ROUTES.concesion(c.id))}
-                onKeyDown={(e) => e.key === 'Enter' && navigate(ROUTES.concesion(c.id))}
+                title="Ver la ficha de la concesión"
+                onClick={() => setFichaId(c.id)}
+                onKeyDown={(e) => e.key === 'Enter' && setFichaId(c.id)}
                 className="cursor-pointer hover:bg-slate-50 focus:bg-slate-50 focus:outline-none dark:hover:bg-slate-800/40 dark:focus:bg-slate-800/40"
               >
                 <td className="px-4 py-3">
@@ -128,6 +127,7 @@ export function TodasLasConcesiones({ pagina, onPagina }: Props) {
         </table>
       </div>
       <div className="border-t border-slate-200 dark:border-slate-700">{paginador}</div>
+      <ModalFicha id={fichaId} onClose={() => setFichaId(null)} />
     </Card>
   )
 }
