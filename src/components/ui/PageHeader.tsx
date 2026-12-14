@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { useTituloDePestana } from '@/features/pestanas/contexto'
 
 interface PageHeaderProps {
   title: string
@@ -7,6 +8,9 @@ interface PageHeaderProps {
 }
 
 export function PageHeader({ title, description, actions }: PageHeaderProps) {
+  // Si la pantalla es un expediente, su título le da nombre a la pestaña de trabajo.
+  useTituloDePestana(title)
+
   return (
     <div className="mb-8 flex flex-wrap items-start justify-between gap-4">
       <div className="max-w-3xl">
