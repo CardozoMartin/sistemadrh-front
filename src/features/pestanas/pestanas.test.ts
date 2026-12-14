@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { abrirPestana, cerrarPestana, claveDeRuta, pestanasValidas, titularPestana, type Pestana } from './pestanas'
+import { abrirPestana, cerrarPestana, claveDeRuta, guardarScroll, pestanasValidas, titularPestana, type Pestana } from './pestanas'
 
 const p = (clave: string, usadaEn = 0, titulo: string | null = null): Pestana => ({ clave, ruta: `/${clave}`, etiqueta: 'Expediente', titulo, scroll: 0, usadaEn })
 
@@ -32,6 +32,16 @@ describe('titularPestana', () => {
     lista = titularPestana(lista, 'a', 'Expediente 123-2026')
     lista = titularPestana(lista, 'a', 'Registro del expediente')
     expect(lista[0].titulo).toBe('Expediente 123-2026')
+  })
+})
+
+describe('sin cambios, la misma lista (evita bucles de render)', () => {
+  it('titularPestana y guardarScroll devuelven la misma referencia', () => {
+    const lista = [p('a', 0, 'Expediente 1')]
+    expect(titularPestana(lista, 'a', 'Expediente 1')).toBe(lista)
+    expect(titularPestana(lista, 'a', 'Corrección de datos')).toBe(lista)
+    expect(titularPestana(lista, 'zz', 'X')).toBe(lista)
+    expect(guardarScroll(lista, 'a', 0)).toBe(lista)
   })
 })
 

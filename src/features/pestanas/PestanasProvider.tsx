@@ -48,39 +48,49 @@ function PestanasActivas({ children }: { children: ReactNode }) {
     if (activa) cambiar((l) => abrirPestana(l, { clave: activa, ruta, etiqueta }))
   }, [activa, ruta, etiqueta, cambiar])
 
-  // La lista actual, para los callbacks sin rearmarlos en cada cambio.
-  const listaRef = useRef(lista)
-  listaRef.current = lista
+  // Lo último de la lista y de la ruta, leído desde las acciones. Las acciones NO se rearman
+  // cuando cambia la lista: si se rearmaran, PageHeader volvería a publicar el título en cada
+  // cambio y la app entraría en un bucle de renders (que además bloquea la navegación).
+  const actual = useRef({ lista, activa, ruta, etiqueta })
+  useEffect(() => {
+    actual.current = { lista, activa, ruta, etiqueta }
+  })
 
-  const value = useMemo<PestanasContextValue>(
+  const acciones = useMemo(
     () => ({
-      pestanas: lista,
-      activa,
-      ir: (clave) => {
-        const p = listaRef.current.find((x) => x.clave === clave)
-        if (p && clave !== activa) navigate(p.ruta)
+      ir: (clave: string) => {
+        const p = actual.current.lista.find((x) => x.clave === clave)
+        if (p && clave !== actual.current.activa) navigate(p.ruta)
       },
-      cerrar: (clave) => {
-        const { lista: nueva, siguiente } = cerrarPestana(listaRef.current, clave)
+      cerrar: (clave: string) => {
+        const { lista: nueva, siguiente } = cerrarPestana(actual.current.lista, clave)
         cambiar(() => nueva)
-        if (clave === activa) navigate(siguiente?.ruta ?? '/')
+        if (clave === actual.current.activa) navigate(siguiente?.ruta ?? '/')
       },
       cerrarTodas: () => {
         cambiar(() => [])
-        if (activa) navigate('/')
+        if (actual.current.activa) navigate('/')
       },
-      ponerTitulo: (titulo) => {
-        // El efecto de la pantalla corre antes que el que abre la pestaña: si todavía no
-        // existe, se abre acá mismo.
-        if (!activa) return
-        cambiar((l) => titularPestana(l.some((p) => p.clave === activa) ? l : abrirPestana(l, { clave: activa, ruta, etiqueta }), activa, titulo))
-      },
-      guardarScroll: (scroll) => {
-        if (activa) cambiar((l) => guardarScroll(l, activa, scroll))
+      guardarScroll: (scroll: number) => {
+        const { activa: a } = actual.current
+        if (a) cambiar((l) => guardarScroll(l, a, scroll))
       },
     }),
-    [lista, activa, ruta, etiqueta, navigate, cambiar],
+    [navigate, cambiar],
   )
+
+  // Este sí depende de la pantalla actual (no de la lista): el título va a SU pestaña.
+  const ponerTitulo = useCallback(
+    (titulo: string) => {
+      // El efecto de la pantalla corre antes que el que abre la pestaña: si todavía no
+      // existe, se abre acá mismo.
+      if (!activa) return
+      cambiar((l) => titularPestana(l.some((p) => p.clave === activa) ? l : abrirPestana(l, { clave: activa, ruta, etiqueta }), activa, titulo))
+    },
+    [activa, ruta, etiqueta, cambiar],
+  )
+
+  const value = useMemo<PestanasContextValue>(() => ({ pestanas: lista, activa, ponerTitulo, ...acciones }), [lista, activa, ponerTitulo, acciones])
 
   return <PestanasContext.Provider value={value}>{children}</PestanasContext.Provider>
 }

@@ -45,6 +45,7 @@ export function abrirPestana(
 ): Pestana[] {
   const existente = lista.find((p) => p.clave === datos.clave)
   if (existente) {
+    if (existente.ruta === datos.ruta && existente.etiqueta === datos.etiqueta && existente.usadaEn === ahora) return lista
     return lista.map((p) => (p.clave === datos.clave ? { ...p, ruta: datos.ruta, etiqueta: datos.etiqueta, usadaEn: ahora } : p))
   }
   let nueva = [...lista, { ...datos, titulo: null, scroll: 0, usadaEn: ahora }]
@@ -62,15 +63,17 @@ export function abrirPestana(
  */
 export function titularPestana(lista: Pestana[], clave: string, titulo: string): Pestana[] {
   const tieneNumero = (t: string) => /\d/.test(t)
-  return lista.map((p) => {
-    if (p.clave !== clave || p.titulo === titulo) return p
-    if (p.titulo === null || (tieneNumero(titulo) && !tieneNumero(p.titulo))) return { ...p, titulo }
-    return p
-  })
+  const p = lista.find((x) => x.clave === clave)
+  // Sin cambios se devuelve la MISMA lista: si no, cada llamada re-renderiza y puede entrar en bucle.
+  if (!p || p.titulo === titulo) return lista
+  if (p.titulo !== null && !(tieneNumero(titulo) && !tieneNumero(p.titulo))) return lista
+  return lista.map((x) => (x.clave === clave ? { ...x, titulo } : x))
 }
 
 export function guardarScroll(lista: Pestana[], clave: string, scroll: number): Pestana[] {
-  return lista.map((p) => (p.clave === clave ? { ...p, scroll } : p))
+  const p = lista.find((x) => x.clave === clave)
+  if (!p || p.scroll === scroll) return lista
+  return lista.map((x) => (x.clave === clave ? { ...x, scroll } : x))
 }
 
 /**
