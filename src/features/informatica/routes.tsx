@@ -16,6 +16,7 @@ export const informaticaRoutes: RouteObject[] = [
       { index: true, lazy: lazyPage(() => import('./pages/InformaticaPage')) },
       { path: 'usuarios', handle: { crumb: 'Usuarios' }, lazy: lazyPage(() => import('./pages/UsuariosPage')) },
       { path: 'permisos', handle: { crumb: 'Plantillas por rol' }, lazy: lazyPage(() => import('./pages/PermisosPage')) },
+      { path: 'monitoreo', handle: { crumb: 'Monitoreo de errores' }, lazy: lazyPage(() => import('./pages/MonitoreoPage')) },
     ],
   },
 ]

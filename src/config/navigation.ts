@@ -96,6 +96,7 @@ export const NAVIGATION: NavSection[] = [
           { key: 'informatica-panel', label: 'Panel', icon: 'monitoring', path: ROUTES.informatica.root },
           { key: 'informatica-usuarios', label: 'Usuarios', icon: 'group', path: ROUTES.informatica.usuarios },
           { key: 'informatica-permisos', label: 'Plantillas por rol', icon: 'admin_panel_settings', path: ROUTES.informatica.permisos },
+          { key: 'informatica-monitoreo', label: 'Monitoreo de errores', icon: 'bug_report', path: ROUTES.informatica.monitoreo },
         ],
       },
     ],

@@ -6,6 +6,7 @@
 import axios from 'axios'
 import { adaptadorDemo } from '../demo/adaptador'
 import { MODO_DEMO } from '../demo/modo'
+import { enviarErroresPendientes, reportarSiEsDeConexion } from '../monitoreo/reportar'
 import { guardarToken, tokenActual, usuarioActualId } from '../sesion'
 import { toApiError } from './errors'
 
@@ -28,12 +29,18 @@ backend.interceptors.request.use((config) => {
 // Mismos errores que el resto de la app: ApiError con el mensaje listo para mostrar.
 // El backend devuelve los errores de validación como lista: se juntan en un texto.
 backend.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    // Hay conexión: salen los errores del navegador que hayan quedado sin enviar.
+    void enviarErroresPendientes()
+    return response
+  },
   (error) => {
     // La sesión venció o se cerró (salvo el propio login, que responde 401 con clave incorrecta).
     if (error?.response?.status === 401 && !String(error.config?.url ?? '').startsWith('/auth/login')) guardarToken(null)
     const data = error?.response?.data
     if (data && Array.isArray(data.message)) data.message = data.message.join(' · ')
-    return Promise.reject(toApiError(error))
+    const normalizado = toApiError(error)
+    reportarSiEsDeConexion(error, normalizado)
+    return Promise.reject(normalizado)
   },
 )
