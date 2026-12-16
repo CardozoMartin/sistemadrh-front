@@ -15,6 +15,11 @@ function capasDrh(): Plugin {
   const servir: Connect.NextHandleFunction = (req, res, next) => {
     const nombre = /^\/capas-drh\/([\w-]+\.geojson)$/.exec(req.url?.split('?')[0] ?? '')?.[1]
     if (!nombre) return next()
+    // Tienen nombres y CUIT y acá no hay login: por un túnel (otro nombre de host) no se entregan.
+    if (!/^(localhost|[\d.]+|\[[\da-f:]+\])(:\d+)?$/i.test(req.headers.host ?? '')) {
+      res.statusCode = 404
+      return res.end()
+    }
     const archivo = join(carpeta, nombre)
     if (!existsSync(archivo)) {
       res.statusCode = 404

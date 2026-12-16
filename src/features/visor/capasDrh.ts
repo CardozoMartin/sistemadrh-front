@@ -164,7 +164,7 @@ const URL_CAPAS = '/capas-drh'
 
 async function leerArchivo(id: string): Promise<FeatureCollection> {
   const r = await fetch(`${URL_CAPAS}/${id}.geojson`)
-  if (r.status === 404) throw new Error('No está en la copia local. Correr «npm run sig:copiar» en la carpeta backend.')
+  if (r.status === 404) throw new Error(import.meta.env.DEV ? 'No está en la copia local. Correr «npm run sig:copiar» en la carpeta backend.' : 'Esta capa no está disponible en el servidor de pruebas.')
   if (!r.ok) throw new Error(`No se pudo leer la copia local (${r.status})`)
   return (await r.json()) as FeatureCollection
 }
