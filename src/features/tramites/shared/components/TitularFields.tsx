@@ -4,7 +4,10 @@ import { FormNumericField, FormSelectField, FormTextField } from '@/components/f
 import { Button } from '@/components/ui/Button'
 import { Icon } from '@/components/ui/Icon'
 import { claveDeDocumento } from '@/lib/validaciones'
-import { buscarPersona, nombreDePersona, personaAFormulario, type ResultadoPersona } from '../personas'
+import { catalogoKeys } from '@/hooks/useCatalogos'
+import { queryClient } from '@/lib/queryClient'
+import { fetchCatalogoLocalidades } from '@/services/catalogos'
+import { arcaAFormulario, buscarEnArca, ubicacionDeArca, buscarPersona, cuitConGuiones, nombreDePersona, personaAFormulario, type PersonaArca, type ResultadoPersona } from '../personas'
 import {
   documentoConFormato,
   getReglaDocumento,
@@ -33,6 +36,16 @@ function documentoDe({ persona: p }: ResultadoPersona) {
   return documentoConFormato({ tipoPersona: juridica ? 'juridica' : 'fisica', tipoDocumento: (p.tipoDocumento ?? 'DNI').toLowerCase() as TipoDocumento, documento: p.documento })
 }
 
+/** Texto debajo del documento con lo que respondió ARCA (en gris, como ayuda del campo). */
+function ayudaArca(personas: PersonaArca[], esDni: boolean, esJuridica: boolean): string {
+  const nueva = 'Persona nueva'
+  if (personas.length === 0) return 'No está en el padrón ni en ARCA: se cargará como persona nueva.'
+  if (personas.length > 1) return `${nueva}. ARCA tiene varios CUIL / CUIT para este DNI (${personas.map((p) => cuitConGuiones(p.cuit)).join(', ')}): complete los datos a mano.`
+  const [p] = personas
+  if ((p.tipoPersona === 'JURIDICA') !== esJuridica) return `${nueva}. En ARCA figura como persona ${p.tipoPersona === 'JURIDICA' ? 'jurídica' : 'física'}: revise el tipo de persona.`
+  return esDni ? `CUIL: ${cuitConGuiones(p.cuit)} · datos de ARCA (puede corregirlos)` : `${nueva} · datos de ARCA (puede corregirlos)`
+}
+
 /**
  * Campos de un titular. Cambian según sea persona física o jurídica.
  *
@@ -42,7 +55,9 @@ function documentoDe({ persona: p }: ResultadoPersona) {
  *   - Si ya está cargada, se muestran solo sus datos (sin concesiones ni deudas: eso lo revisa
  *     Recaudación) y se pregunta si se cargan. Mientras no se responda, los datos que la identifican quedan bloqueados: no se
  *     puede cargar un documento existente con otro nombre.
- *   - Si no está, se avisa que se va a cargar como persona nueva.
+ *   - Si no está, se consulta ARCA: si figura (un solo resultado) se completan apellido, nombre y
+ *     fecha (o razón social) y quedan editables; con DNI se muestra debajo su CUIL. El documento que
+ *     se guarda es el que escribió el usuario (el CUIL es solo un dato). Si ARCA no responde, carga a mano.
  *   - Si ya figura como otro titular de este mismo trámite, se avisa enseguida.
  */
 export function TitularFields({ prefix }: Props) {
@@ -75,6 +90,11 @@ export function TitularFields({ prefix }: Props) {
   const [nueva, setNueva] = useState('')
   const [buscando, setBuscando] = useState(false)
   const [corrigiendo, setCorrigiendo] = useState(false)
+  /** Resultado de ARCA para el documento (solo si no está en el padrón local). `completados`: path del formulario → valor puesto. */
+  const [arca, setArca] = useState<{ doc: string; personas: PersonaArca[]; completados: Record<string, string> } | null>(null)
+  const [consultandoArca, setConsultandoArca] = useState(false)
+  /** Domicilio legal completado desde la persona de la base: path del formulario → valor puesto. */
+  const domicilioCargado = useRef<Record<string, string>>({})
   // Lo que ya estaba al montar (un borrador que se retoma) no se vuelve a buscar.
   const ultimaBusqueda = useRef(`${regla.label}:${doc}`)
 
@@ -88,23 +108,64 @@ export function TitularFields({ prefix }: Props) {
     setNueva('')
     if (encontrada && buscadoCon !== doc) {
       for (const campo of CAMPOS_PADRON) setValue(n(campo), '')
+      // El domicilio que se completó con la persona se borra, salvo que el usuario lo haya cambiado.
+      for (const [path, valor] of Object.entries(domicilioCargado.current)) if (getValues(path) === valor) setValue(path, '')
+      domicilioCargado.current = {}
       setEncontrada(null)
       setCorrigiendo(false)
+    }
+    if (arca && arca.doc !== doc) {
+      // Se borra lo que completó ARCA, salvo que el usuario ya lo haya cambiado.
+      for (const [path, valor] of Object.entries(arca.completados)) if (getValues(path) === valor) setValue(path, '')
+      setArca(null)
     }
     if (!docValido || (encontrada && buscadoCon === doc)) return
 
     //2.- Documento válido: si la persona ya está cargada se propone usar sus datos; si no, es nueva.
     let vigente = true
     setBuscando(true)
-    void buscarPersona(doc).then((resultado) => {
+    void buscarPersona(doc).then(async (resultado) => {
       if (!vigente) return
       setBuscando(false)
-      if (resultado) setPropuesta({ resultado, doc })
-      else setNueva(doc)
+      if (resultado) return setPropuesta({ resultado, doc })
+      setNueva(doc)
+
+      //3.- No está en el padrón local: se consulta ARCA y, si hay una sola persona del mismo tipo, se completa.
+      setConsultandoArca(true)
+      const personas = await buscarEnArca(doc)
+      if (!vigente) return
+      setConsultandoArca(false)
+      if (!personas) return
+      const unica = personas.length === 1 && (personas[0].tipoPersona === 'JURIDICA') === esJuridica ? personas[0] : null
+      const completados: Record<string, string> = {}
+      /** Pone el valor solo si el campo está vacío (no se pisa lo que el usuario ya escribió). */
+      const completar = (path: string, valor: string | null | undefined) => {
+        if (!valor || getValues(path)) return
+        setValue(path, valor, { shouldDirty: true, shouldValidate: true })
+        completados[path] = valor
+      }
+      if (unica) {
+        for (const [campo, valor] of Object.entries(arcaAFormulario(unica))) completar(n(campo), valor as string)
+
+        //4.- Domicilio: solo el del primer titular, en el domicilio legal si todavía está vacío.
+        const dom = unica.domicilio
+        if (dom && prefix === 'titulares.0' && getValues('domicilios.0') && !getValues('domicilios.0.calle')) {
+          completar('domicilios.0.calle', dom.calle)
+          completar('domicilios.0.numero', dom.numero)
+          const catalogo = await queryClient
+            .fetchQuery({ queryKey: catalogoKeys.localidades(), queryFn: fetchCatalogoLocalidades, staleTime: Infinity })
+            .catch(() => null)
+          if (!vigente) return
+          const ubicacion = catalogo && !getValues('domicilios.0.departamento') ? ubicacionDeArca(dom, catalogo) : null
+          if (ubicacion) for (const [campo, valor] of Object.entries(ubicacion)) completar(`domicilios.0.${campo}`, valor)
+        }
+      }
+      setArca({ doc, personas, completados })
     })
     return () => {
       vigente = false
       setBuscando(false)
+      setConsultandoArca(false)
     }
     // Se busca solo cuando cambia el documento o su tipo (no al cambiar los demás datos).
   }, [doc, regla.label])
@@ -115,6 +176,19 @@ export function TitularFields({ prefix }: Props) {
     const datos = personaAFormulario(propuesta.resultado.persona)
     for (const [campo, valor] of Object.entries(datos)) setValue(n(campo), valor, { shouldDirty: true })
     void trigger(CAMPOS_PADRON.map(n))
+
+    // Domicilio legal de su última concesión: solo el primer titular y si el domicilio legal está vacío (queda editable).
+    const dom = propuesta.resultado.domicilio
+    if (dom && prefix === 'titulares.0' && getValues('domicilios.0') && !getValues('domicilios.0.calle')) {
+      const cargados: Record<string, string> = {}
+      for (const [campo, valor] of Object.entries(dom)) {
+        const path = `domicilios.0.${campo}`
+        if (!valor || getValues(path)) continue
+        setValue(path, valor, { shouldDirty: true, shouldValidate: true })
+        cargados[path] = valor
+      }
+      domicilioCargado.current = cargados
+    }
     setEncontrada(propuesta.resultado)
     setBuscadoCon(propuesta.doc)
     setPropuesta(null)
@@ -142,6 +216,8 @@ export function TitularFields({ prefix }: Props) {
 
   let ayudaDocumento: string | undefined = regla.label === 'DNI' ? undefined : 'Sin guiones.'
   if (buscando) ayudaDocumento = 'Buscando en el padrón de personas…'
+  else if (consultandoArca) ayudaDocumento = 'Consultando ARCA…'
+  else if (arca && arca.doc === doc && repetidoEn < 0) ayudaDocumento = ayudaArca(arca.personas, regla.label === 'DNI', esJuridica)
   else if (nueva && nueva === doc && repetidoEn < 0) ayudaDocumento = 'No está en el padrón de personas: se cargará como persona nueva.'
 
   return (
