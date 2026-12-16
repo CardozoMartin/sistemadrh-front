@@ -128,6 +128,7 @@ export const ROUTES = {
     root: '/informatica',
     usuarios: '/informatica/usuarios',
     permisos: '/informatica/permisos',
+    monitoreo: '/informatica/monitoreo',
   },
 
   login: '/login',

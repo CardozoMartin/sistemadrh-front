@@ -3,6 +3,7 @@
 import axios from 'axios'
 import { adaptadorDemo } from '../demo/adaptador'
 import { MODO_DEMO, USA_JSON_SERVER } from '../demo/modo'
+import { reportarSiEsDeConexion } from '../monitoreo/reportar'
 import { guardarToken, tokenActual } from '../sesion'
 import { toApiError } from './errors'
 
@@ -49,6 +50,8 @@ api.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error?.response?.status === 401 && error.config?.url?.startsWith('/sig/')) guardarToken(null)
-    return Promise.reject(toApiError(error))
+    const normalizado = toApiError(error)
+    reportarSiEsDeConexion(error, normalizado)
+    return Promise.reject(normalizado)
   },
 )

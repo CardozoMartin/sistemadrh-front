@@ -1,5 +1,7 @@
+import { useEffect } from 'react'
 import { isRouteErrorResponse, Link, useRouteError } from 'react-router'
 import { ROUTES } from '@/config/routes'
+import { reportarPantalla } from '@/services/monitoreo/reportar'
 
 /** Se muestra si una página lanza un error al cargar o renderizar. */
 export default function RouteErrorPage() {
@@ -9,6 +11,9 @@ export default function RouteErrorPage() {
     : error instanceof Error
       ? error.message
       : 'Error desconocido'
+
+  // Queda en Informática › Monitoreo de errores.
+  useEffect(() => reportarPantalla(error instanceof Error ? error : detalle), [error, detalle])
 
   return (
     <div className="flex h-full flex-col items-center justify-center gap-3 p-8 text-center">

@@ -6,6 +6,8 @@ interface ImportMetaEnv {
   readonly VITE_BACKEND_URL?: string
   /** 'true': la app funciona sin el backend real (backend emulado en el navegador). */
   readonly VITE_MODO_DEMO?: string
+  /** 'false': oculta las pestañas de trabajo de expedientes (prendidas por defecto). */
+  readonly VITE_PESTANAS_EXPEDIENTES?: string
 }
 
 interface ImportMeta {

@@ -1,9 +1,11 @@
-import { Suspense, useEffect, useState } from 'react'
+import { Suspense, useEffect, useRef, useState } from 'react'
 import { Outlet, useLocation, useMatches } from 'react-router'
 import { DominioProvider } from '@/app/providers/DominioProvider'
 import { NotificacionesProvider } from '@/features/notificaciones/NotificacionesProvider'
 import { AvisoPedidosNumero } from '@/features/catastro/components/AvisoPedidosNumero'
 import { useBreadcrumbs } from '@/hooks/useBreadcrumbs'
+import { BarraPestanas } from '@/features/pestanas/BarraPestanas'
+import { PestanasProvider, useScrollDePestana } from '@/features/pestanas/PestanasProvider'
 import { Sidebar } from './Sidebar'
 import { BarraRuta, Topnav } from './Topnav'
 
@@ -40,36 +42,56 @@ export function AppLayout() {
       <NotificacionesProvider>
         {/* Catastro: aviso de los pedidos de número de concesión de Secretaría General. */}
         <AvisoPedidosNumero />
-        {/* Barra institucional a todo el ancho; debajo, el menú lateral y el contenido. */}
-        <div className="flex h-full w-full flex-col overflow-hidden">
-          <Topnav onOpenSidebar={() => setSidebarOpen(true)} menuSiempre={pantallaCompleta} />
-
-          <div className="relative flex min-h-0 flex-1 overflow-hidden">
-            {/* En pantalla completa el menú lateral se despliega encima (el mapa usa todo el ancho). */}
-            <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} flotante={pantallaCompleta} />
-
-            <div className="flex h-full min-w-0 flex-1 flex-col overflow-hidden">
-              {!pantallaCompleta && <BarraRuta />}
-
-              {pantallaCompleta ? (
-                <main className="relative min-h-0 flex-1 overflow-hidden">
-                  <Suspense fallback={<p className="p-4 text-sm text-slate-500">Cargando…</p>}>
-                    <Outlet />
-                  </Suspense>
-                </main>
-              ) : (
-                <main className="flex-1 overflow-y-auto p-4 md:p-8">
-                  <div className="mx-auto max-w-7xl">
-                    <Suspense fallback={<p className="text-sm text-slate-500">Cargando…</p>}>
-                      <Outlet />
-                    </Suspense>
-                  </div>
-                </main>
-              )}
-            </div>
-          </div>
-        </div>
+        {/* Pestañas de trabajo: cada expediente abierto queda arriba del contenido. */}
+        <PestanasProvider>
+          <Marco sidebarOpen={sidebarOpen} setSidebarOpen={setSidebarOpen} pantallaCompleta={pantallaCompleta} />
+        </PestanasProvider>
       </NotificacionesProvider>
     </DominioProvider>
+  )
+}
+
+interface MarcoProps {
+  sidebarOpen: boolean
+  setSidebarOpen: (abierto: boolean) => void
+  pantallaCompleta: boolean
+}
+
+/** Barra institucional a todo el ancho; debajo, el menú lateral y el contenido. */
+function Marco({ sidebarOpen, setSidebarOpen, pantallaCompleta }: MarcoProps) {
+  // El contenido desplazable: cada pestaña recuerda hasta dónde se bajó.
+  const contenido = useRef<HTMLElement>(null)
+  useScrollDePestana(contenido)
+
+  return (
+    <div className="flex h-full w-full flex-col overflow-hidden">
+      <Topnav onOpenSidebar={() => setSidebarOpen(true)} menuSiempre={pantallaCompleta} />
+
+      <div className="relative flex min-h-0 flex-1 overflow-hidden">
+        {/* En pantalla completa el menú lateral se despliega encima (el mapa usa todo el ancho). */}
+        <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} flotante={pantallaCompleta} />
+
+        <div className="flex h-full min-w-0 flex-1 flex-col overflow-hidden">
+          {!pantallaCompleta && <BarraRuta />}
+          {!pantallaCompleta && <BarraPestanas />}
+
+          {pantallaCompleta ? (
+            <main className="relative min-h-0 flex-1 overflow-hidden">
+              <Suspense fallback={<p className="p-4 text-sm text-slate-500">Cargando…</p>}>
+                <Outlet />
+              </Suspense>
+            </main>
+          ) : (
+            <main ref={contenido} className="flex-1 overflow-y-auto p-4 md:p-8">
+              <div className="mx-auto max-w-7xl">
+                <Suspense fallback={<p className="text-sm text-slate-500">Cargando…</p>}>
+                  <Outlet />
+                </Suspense>
+              </div>
+            </main>
+          )}
+        </div>
+      </div>
+    </div>
   )
 }
