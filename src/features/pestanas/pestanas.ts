@@ -70,6 +70,15 @@ export function titularPestana(lista: Pestana[], clave: string, titulo: string):
   return lista.map((x) => (x.clave === clave ? { ...x, titulo } : x))
 }
 
+/**
+ * Texto corto para la pestaña: «Expediente 743386/332-2026» → «Exp. 743386» (sin repartición ni
+ * año). Sin número de expediente en el título queda el título, o la etiqueta si no cargó.
+ */
+export function textoDePestana({ titulo, etiqueta }: Pick<Pestana, 'titulo' | 'etiqueta'>): string {
+  const numero = titulo?.match(/(\d+)\/\d/)?.[1]
+  return numero ? `Exp. ${numero}` : (titulo ?? etiqueta)
+}
+
 export function guardarScroll(lista: Pestana[], clave: string, scroll: number): Pestana[] {
   const p = lista.find((x) => x.clave === clave)
   if (!p || p.scroll === scroll) return lista

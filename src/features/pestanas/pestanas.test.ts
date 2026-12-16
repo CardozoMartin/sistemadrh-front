@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { abrirPestana, cerrarPestana, claveDeRuta, guardarScroll, pestanasValidas, titularPestana, type Pestana } from './pestanas'
+import { abrirPestana, cerrarPestana, claveDeRuta, guardarScroll, pestanasValidas, textoDePestana, titularPestana, type Pestana } from './pestanas'
 
 const p = (clave: string, usadaEn = 0, titulo: string | null = null): Pestana => ({ clave, ruta: `/${clave}`, etiqueta: 'Expediente', titulo, scroll: 0, usadaEn })
 
@@ -32,6 +32,16 @@ describe('titularPestana', () => {
     lista = titularPestana(lista, 'a', 'Expediente 123-2026')
     lista = titularPestana(lista, 'a', 'Registro del expediente')
     expect(lista[0].titulo).toBe('Expediente 123-2026')
+  })
+})
+
+describe('textoDePestana', () => {
+  it('muestra solo el número del expediente, sin repartición ni año', () => {
+    const texto = (titulo: string | null) => textoDePestana({ titulo, etiqueta: 'Alta de concesión' })
+    expect(texto('Expediente 743386/332-2026')).toBe('Exp. 743386')
+    expect(texto('Anulación de concesión 791001/332-2026')).toBe('Exp. 791001')
+    expect(texto('Corrección de datos')).toBe('Corrección de datos')
+    expect(texto(null)).toBe('Alta de concesión')
   })
 })
 

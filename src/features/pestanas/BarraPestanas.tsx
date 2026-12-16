@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { Icon } from '@/components/ui/Icon'
 import { cn } from '@/lib/cn'
 import { usePestanas } from './contexto'
+import { textoDePestana } from './pestanas'
 
 /**
  * Barra de pestañas de trabajo (debajo de la ruta de navegación): un expediente por pestaña.
@@ -26,7 +27,7 @@ export function BarraPestanas() {
       <div ref={barra} role="tablist" aria-label="Expedientes abiertos" className="flex min-w-0 flex-1 items-end gap-1 overflow-x-auto">
         {pestanas.map((p) => {
           const seleccionada = p.clave === activa
-          const texto = p.titulo ?? p.etiqueta
+          const texto = textoDePestana(p)
           return (
             <div
               key={p.clave}
