@@ -1,0 +1,61 @@
+# Despliegue del front en Netlify. Cumple el papel del proxy de Vite (vite.config.ts) y del
+# Caddyfile: el front llama siempre a rutas relativas y Netlify las reenvía al backend de Render.
+# Al ser un proxy del lado del servidor, el backend no necesita CORS para este dominio.
+
+[build]
+  command = "npm ci && npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+# API: /backend/* y /api/sig/* van a NestJS (Render).
+[[redirects]]
+  from = "/backend/*"
+  to = "https://sistemadrh-back.onrender.com/api/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/sig/*"
+  to = "https://sistemadrh-back.onrender.com/api/sig/:splat"
+  status = 200
+  force = true
+
+# Mapas de Catastro de la provincia (solo http y sin CORS).
+[[redirects]]
+  from = "/ext/catastro/*"
+  to = "http://200.49.89.203/geoserver/dgct/:splat"
+  status = 200
+  force = true
+
+# Capas del GeoServer de la DRH: tienen nombres y CUIT. No se publican.
+[[redirects]]
+  from = "/capas-drh/*"
+  to = "/404"
+  status = 404
+  force = true
+
+[[redirects]]
+  from = "/api/*"
+  to = "/404"
+  status = 404
+  force = true
+
+# La app: las rutas de React devuelven index.html.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
