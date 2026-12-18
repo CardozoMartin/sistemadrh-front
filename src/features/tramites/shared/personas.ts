@@ -5,6 +5,7 @@
 import { backend } from '@/services/api/backend'
 import { esNoEncontrado } from '@/services/api/errors'
 import { queryClient } from '@/lib/queryClient'
+import type { CatalogoLocalidades } from '@/services/catalogos'
 import type { TitularBackend } from '../AltaDeConcesion/backend.types'
 import type { TitularForm } from './schemas/titular'
 
@@ -16,6 +17,8 @@ export interface ResultadoPersona {
   persona: PersonaPadron
   concesiones: { id: string; numero: string | null; estado: string; departamento: string | null; localidad: string | null; expediente: string | null }[]
   deudasPendientes: { id: string; detalle: string | null; monto: number | null; creado_en: string }[]
+  /** Domicilio legal de su concesión más reciente (nombres del catálogo). null si no tiene o sin permiso de datos sensibles. */
+  domicilio?: { calle: string; numero: string | null; departamento: string; localidad: string; distrito: string } | null
 }
 
 /**
@@ -60,4 +63,65 @@ export function nombreDePersona(p: PersonaPadron): string {
   if (p.tipoPersona === 'JURIDICA') return p.razonSocial || p.denominacion || 'Sin razón social cargada'
   const nombre = [p.apellido, p.nombre].filter(Boolean).join(', ')
   return nombre || p.denominacion || 'Sin nombre cargado'
+}
+
+// --- ARCA (padrón A13) ------------------------------------------------------------------
+
+/** Persona del padrón de ARCA (GET /personas/arca). Las fechas vienen como YYYY-MM-DD. */
+export interface PersonaArca {
+  cuit: string
+  tipoPersona: 'FISICA' | 'JURIDICA'
+  apellido: string | null
+  nombre: string | null
+  fechaNacimiento: string | null
+  razonSocial: string | null
+  fechaConstitucion: string | null
+  /** Legal/real o, si no tiene, fiscal. Puede ser de otra provincia. */
+  domicilio: { calle: string | null; numero: string | null; localidad: string | null; provincia: string | null; codigoPostal: string | null } | null
+}
+
+/**
+ * GET /personas/arca?documento= — con un DNI, las personas de ARCA con ese DNI (normalmente una,
+ * con su CUIL); con CUIL / CUIT, esa persona. Lista vacía si no figura; null si no se pudo consultar
+ * (ARCA sin configurar o caído): la consulta es una ayuda y se sigue con la carga a mano.
+ */
+async function pedirEnArca(documento: string): Promise<PersonaArca[] | null> {
+  try {
+    const { data } = await backend.get<{ resultados: PersonaArca[] }>('/personas/arca', { params: { documento } })
+    return data.resultados
+  } catch (e) {
+    console.warn('No se pudo consultar ARCA.', e)
+    return null
+  }
+}
+
+export const buscarEnArca = (documento: string) =>
+  queryClient.fetchQuery({ queryKey: ['personas', 'arca', documento], queryFn: () => pedirEnArca(documento), staleTime: 5 * 60_000 })
+
+/** Los datos de ARCA que completan el formulario (quedan editables). */
+export function arcaAFormulario(p: PersonaArca): Partial<TitularForm> {
+  return p.tipoPersona === 'JURIDICA'
+    ? { razonSocial: p.razonSocial ?? '', fechaConstitucion: p.fechaConstitucion ?? '' }
+    : { apellido: p.apellido ?? '', nombre: p.nombre ?? '', fechaNacimiento: p.fechaNacimiento ?? '' }
+}
+
+/** «20-12345678-6» (si vino enmascarado por permisos, tal cual). */
+export const cuitConGuiones = (c: string) => (/^\d{11}$/.test(c) ? `${c.slice(0, 2)}-${c.slice(2, 10)}-${c.slice(10)}` : c)
+
+const normalizar = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toUpperCase()
+
+/**
+ * Departamento, localidad y distrito del catálogo para el domicilio de ARCA: solo si es de Tucumán
+ * y la localidad coincide con una sola del catálogo (sin importar tildes ni mayúsculas). El distrito,
+ * solo si esa localidad tiene uno. Si no, null (se eligen a mano).
+ */
+export function ubicacionDeArca(d: NonNullable<PersonaArca['domicilio']>, catalogo: CatalogoLocalidades) {
+  if (!d.localidad || normalizar(d.provincia ?? '') !== 'TUCUMAN') return null
+  const buscada = normalizar(d.localidad)
+  const coincidencias = Object.entries(catalogo).flatMap(([departamento, locs]) =>
+    Object.entries(locs)
+      .filter(([localidad]) => normalizar(localidad) === buscada)
+      .map(([localidad, distritos]) => ({ departamento, localidad, distrito: distritos.length === 1 ? distritos[0] : '' })),
+  )
+  return coincidencias.length === 1 ? coincidencias[0] : null
 }
